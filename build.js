@@ -33,9 +33,9 @@ for (const asset of scriptAssets) {
       if (source.split(bootMarker).length !== 2) {
         throw new Error('Expected exactly one app boot marker before injecting leaderboard');
       }
-      source = source.replace(bootMarker, read('src/leaderboard.js') + '\\n' + bootMarker);
+      source = source.replace(bootMarker, read('src/leaderboard.js') + '\n' + bootMarker);
     }
-    return '<script data-apex-build="' + asset + '">\\n' + source + '\\n</script>';
+    return '<script data-apex-build="' + asset + '">\n' + source + '\n</script>';
   });
   if (matches !== 1) {
     throw new Error('Expected exactly one build marker for ' + asset + '; found ' + matches);
