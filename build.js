@@ -27,7 +27,15 @@ for (const asset of scriptAssets) {
   html = html.replace(scriptPattern, (tag, before, src, after) => {
     if (src !== asset) return tag;
     matches++;
-    return '<script data-apex-build="' + asset + '">\n' + read(asset.slice(1)) + '\n</script>';
+    let source = read(asset.slice(1));
+    if (asset === '/src/app.js') {
+      const bootMarker = '/* ---------- boot ---------- */';
+      if (source.split(bootMarker).length !== 2) {
+        throw new Error('Expected exactly one app boot marker before injecting leaderboard');
+      }
+      source = source.replace(bootMarker, read('src/leaderboard.js') + '\\n' + bootMarker);
+    }
+    return '<script data-apex-build="' + asset + '">\\n' + source + '\\n</script>';
   });
   if (matches !== 1) {
     throw new Error('Expected exactly one build marker for ' + asset + '; found ' + matches);
