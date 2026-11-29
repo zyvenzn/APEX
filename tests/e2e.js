@@ -184,21 +184,29 @@ const KEY = 'apex-demo-v1';
   });
   await test('NPC archetypes behave according to their type', async () => {
     const r = await ev(() => {
-      const { AR, ARCH, step } = __apex.npc, cnt = {}, by = {};
+      const { AR, ARCH, Q, CROWD, step } = __apex.npc, cnt = {}, by = {};
       Object.values(AR).forEach(a => cnt[a] = (cnt[a] || 0) + 1);
-      for (let i = 0; i < 2500; i++) for (const it of step()) (by[AR[it.tr]] = by[AR[it.tr]] || []).push(it);
-      return { kinds: Object.keys(ARCH), cnt, by };
+      const add = it => (by[AR[it.tr]] = by[AR[it.tr]] || []).push(it);
+      for (let i = 0; i < 2500; i++) step().forEach(add);
+      CROWD.push({ at: 0, id: 'BILLI', by: 'leo' }); step().forEach(add);
+      const long = Object.fromEntries(Object.entries(Q).map(([k, v]) => [k, v.long]));
+      return { kinds: Object.keys(ARCH), cnt, by, long, fol: Object.fromEntries(Object.keys(AR).map(n => [n, __apex.npc.AR[n]])) };
     });
     for (const k of r.kinds) assert.ok((r.cnt[k] || 0) >= 3, 'too few ' + k);
-    const get = (a, f) => (r.by[a] || []).filter(f);
+    const get = (a, f) => (r.by[a] || []).filter(f), all = Object.values(r.by).flat();
     const snipe = get('sniper', x => x.type === 'Buy'); assert.ok(snipe.length && snipe.every(x => x.at <= 50000), 'sniper buys above low MC');
-    const snipeSell = get('sniper', x => x.type === 'Sell' || x.type === 'Reduced'); assert.ok(snipeSell.every(x => x.at >= 70000), 'sniper sold below 70K MC');
-    const wh = get('whale', () => true); assert.ok(wh.length && wh.every(x => x.amt >= 15000), 'whale trade too small');
-    const sm = get('small', x => x.type === 'Buy'); assert.ok(sm.length && sm.every(x => x.amt <= 60), 'small trader too big');
+    const wh = get('whale', x => x.type === 'Buy'); assert.ok(wh.length && wh.filter(x => r.long[x.id]).length / wh.length >= .8, 'whale buys trash');
+    assert.ok(get('degen', x => x.type === 'Buy').every(x => x.amt <= 100), 'degen ticket too big');
     assert.ok(get('degen', x => x.lev).every(x => x.lev >= 10), 'degen leverage too low');
     assert.ok(get('pro', x => x.lev).every(x => x.lev <= 10), 'pro leverage too high');
+    assert.ok(get('pro', x => /^Thesis:/.test(x.note || '')).length > 0, 'pro posts no thesis');
+    assert.ok(all.some(x => x.note === 'Copying leo'), 'callout is not copied');
     assert.ok(get('dev', x => x.note).length > 0, 'dev has no tagged trades');
-    assert.ok(Object.values(r.by).flat().every(x => x.amt >= 0 && Number.isFinite(x.amt)), 'invalid trade amount');
+    assert.ok(all.every(x => x.amt >= 0 && Number.isFinite(x.amt)), 'invalid trade amount');
+  });
+  await test('memecoin prices only move through trades', async () => {
+    const r = await ev(() => { const t = __apex.DB.BILLI, p = t.p; for (let i = 0; i < 5; i++) __apex.npc.tick(); return [p, t.p]; });
+    assert.strictEqual(r[0], r[1]);
   });
   await test('NPC trades move price and appear in token transactions', async () => {
     const r = await ev(() => { const t = __apex.DB.BILLI, p0 = t.p; for (let i = 0; i < 60; i++) __apex.npc.step(); return Object.values(__apex.DB).some(x => x.kind === 'token' && !x.dead && x.p !== x.p0); });
