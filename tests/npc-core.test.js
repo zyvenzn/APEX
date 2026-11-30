@@ -14,3 +14,5 @@ test('shrinking and regrowing population reactivates saved NPCs before creating 
 test('creates the 20,000 NPC target without an artificial 500-NPC ceiling',()=>{const m=new NPCManager({maxPopulation:20000});assert.equal(m.setPopulation(20000),20000);assert.equal(m.list().length,20000);});
 
 test('perpetual margin is reserved and released into cash with realized PnL',()=>{const m=new NPCManager(),n=m.create('pro_trader');m.reserve(n.id,100,'PERP:BTC');assert.equal(n.cashBalance,9900);assert.equal(n.reservedBalance,100);m.release(n.id,100,120,'PERP:BTC');assert.equal(n.cashBalance,10020);assert.equal(n.reservedBalance,0);assert.equal(n.realizedPnL,20)});
+
+test('sell records exact execution proceeds including price impact and fees',()=>{const m=new NPCManager(),n=m.create('pro_trader');m.buy(n.id,'TOKEN',10,10);const h=n.portfolio.TOKEN;const qty=h.quantity/2,price=12,net=qty*price-1.25;m.sell(n.id,'TOKEN',qty,price,{feeAmount:qty*price-net});assert.ok(Math.abs(n.cashBalance-(n.initialBalance-(10+0.05)+net))<1e-9);});
