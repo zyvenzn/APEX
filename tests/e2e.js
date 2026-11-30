@@ -68,7 +68,30 @@ const KEY = 'apex-demo-v1';
     const compacted = await ev(() => { const now = Date.now(), x = { ph: Array.from({ length: 2017 }, (_, i) => [now - 7 * 86400000 + i * 300000, 1 + i / 1000]) }; __apex.chart.compactHist(x, now); return x.ph.length; });
     assert.ok(compacted <= 450, 'seven-day history was not compacted: ' + compacted);
   });
-  await test('persisted chart history is sanitized, sorted and deduplicated', async () => {\n    const result = await ev(() => {\n      const now = Date.now(), input = [\n        [now - 3000, 2], [now - 5000, 1], [now - 3000, 3],\n        [now + 1000, 9], [now - 2000, 0], [NaN, 4], ['bad', 5], null\n      ];\n      const clean = __apex.chart.normalizeHist(input, now - 10000, now);\n      return { clean, now };\n    });\n    assert.deepStrictEqual(result.clean, [[result.now - 5000, 1], [result.now - 3000, 3]]);\n    assert.strictEqual(result.clean.length, 2);\n    assert.ok(result.clean[0][0] < result.clean[1][0], 'timestamps are not ascending');\n    assert.strictEqual(result.clean[1][1], 3, 'last duplicate value was not retained');\n    assert.ok(result.clean.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0));\n  });\n  await test('every market has a sane chart on every timeframe', async () => {
+  await test('persisted chart history is sanitized, sorted and deduplicated', async () => {
+    const result = await ev(() => {
+      const now = Date.now(), input = [
+        [now - 3000, 2], [now - 5000, 1], [now - 3000, 3],
+        [now + 1000, 9], [now - 2000, 0], [NaN, 4], ['bad', 5], null
+      ];
+      const clean = __apex.chart.normalizeHist(input, now - 10000, now);
+      return { clean, now };
+    });
+    assert.deepStrictEqual(result.clean, [[result.now - 5000, 1], [result.now - 3000, 3]]);
+    assert.strictEqual(result.clean.length, 2);
+    assert.ok(result.clean[0][0] < result.clean[1][0], 'timestamps are not ascending');
+    assert.strictEqual(result.clean[1][1], 3, 'last duplicate value was not retained');
+    assert.ok(result.clean.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0));
+    const regenerated = await ev(() => {
+      const original = __apex.DB.BILLI, sample = { ...original, ph: [], dh: [] };
+      __apex.chart.seedHist(sample, [[Date.now() - 1000, sample.p]]);
+      return { count: sample.ph.length, first: sample.ph[0][0], created: sample.createdAt, last: sample.ph.at(-1)[1], price: sample.p };
+    });
+    assert.ok(regenerated.count > 1, 'single-point persisted history was not regenerated');
+    assert.ok(regenerated.first >= regenerated.created, 'regenerated history predates token creation');
+    near(regenerated.last, regenerated.price, 1e-10);
+  });
+  await test('every market has a sane chart on every timeframe', async () => {
     const rows = await ev(() => {
       const out = [];
       for (const x of Object.values(__apex.DB)) for (const tf of ['LIVE', '1H', '4H', '1D', '7D', 'ALL']) {
