@@ -10,3 +10,5 @@ test('export and restore preserves economy state',()=>{const m=new NPCManager(),
 test('invalid archetypes, prices and quantities are rejected',()=>{const m=new NPCManager();assert.throws(()=>m.create('unknown'));const n=m.create('degen');assert.throws(()=>m.buy(n.id,'X',1,0));assert.throws(()=>m.buy(n.id,'X',-1,2))});
 
 test('shrinking and regrowing population reactivates saved NPCs before creating new identities',()=>{const m=new NPCManager({maxPopulation:3});m.setPopulation(3);const ids=m.list().map(n=>n.id);m.setPopulation(1);m.setPopulation(3);assert.deepEqual(m.list().map(n=>n.id),ids);});
+
+test('creates the 20,000 NPC target without an artificial 500-NPC ceiling',()=>{const m=new NPCManager({maxPopulation:20000});assert.equal(m.setPopulation(20000),20000);assert.equal(m.list().length,20000);});
