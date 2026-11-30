@@ -17,6 +17,8 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Check JavaScript syntax
+        run: node --check src/core/trading-math.js && node --check src/app.js
       - name: Build HTML from source
         run: npm run build
       - name: Verify generated HTML is committed
