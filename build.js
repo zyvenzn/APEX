@@ -13,4 +13,8 @@ html = html.replace(/<script>(\(\(\)=>\{)/, '<script data-apex-npc-core>' + core
 swap(/(<style>)([\s\S]*?)(<\/style>)/, read('src/style.css'), 'style');
 swap(/(<script>)(\(\(\)=>\{[\s\S]*?)(<\/script>)/, read('src/app.js'), 'app script');
 fs.writeFileSync(p('index.html'), html);
-console.log('index.html updated');
+// Vercel project output directory is configured as `public`.
+// Mirror the fully bundled single-file app there after every build.
+fs.mkdirSync(p('public'), { recursive: true });
+fs.writeFileSync(p('public/index.html'), html);
+console.log('index.html and public/index.html updated');
