@@ -65,6 +65,8 @@ const KEY = 'apex-demo-v1';
     assert.strictEqual(after.createdAt, before.createdAt, 'token age not restored');
     assert.deepStrictEqual(after.first, before.first, 'history changed after reload');
     near(after.lastClose, after.price, 1e-10);
+    const compacted = await ev(() => { const now = Date.now(), x = { ph: Array.from({ length: 2017 }, (_, i) => [now - 7 * 86400000 + i * 300000, 1 + i / 1000]) }; __apex.chart.compactHist(x, now); return x.ph.length; });
+    assert.ok(compacted <= 450, 'seven-day history was not compacted: ' + compacted);
   });
   await test('every page and market renders', async () => {
     const ids = await ev(() => Object.keys(__apex.DB));
