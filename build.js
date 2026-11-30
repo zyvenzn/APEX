@@ -8,6 +8,7 @@ const swap = (re, body, name) => {
   html = html.replace(re, (m, open, old, close) => open + body + close);
 };
 swap(/(<style>)([\s\S]*?)(<\/style>)/, read('src/style.css'), 'style');
+swap(/(<script id="apex-core">)([\s\S]*?)(<\/script>)/, read('src/core/trading-math.js'), 'core math');
 swap(/(<script>)(\(\(\)=>\{[\s\S]*?)(<\/script>)/, read('src/app.js'), 'app script');
 fs.writeFileSync(p('index.html'), html);
 
