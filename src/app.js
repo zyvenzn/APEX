@@ -289,38 +289,38 @@ const thesis=id=>S.thesis[id]||[];
 function thesisRow(th){return `<div class="fi" style="border:0;padding:8px 0">${tAv(S.user.username,28)}<div class="b"><div class="top">${esc(S.user.username)}<span class="ago">${th.lbl||dt(th.ts)} at $${abbr(th.mc)} MC</span></div><div style="font-size:15px">${esc(th.txt)}</div><div class="tg" style="margin-top:8px;gap:16px"><button data-act="likeTh" data-id="${esc(th.id)}" data-i="${th.i}" style="display:flex;gap:5px;align-items:center;${th.liked?'color:#6674ff':''}">${I('heart',17)} ${th.likes}</button><span style="display:flex;gap:5px;align-items:center">${I('eye',17)} ${th.views}</span><button data-act="shareTh">${I('share',17)}</button></div></div></div>`}
 P.eye='<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
 function txList(t){const a=S.act.filter(x=>x.id===t.id);if(!a.length)return '';return `<div class="ph" style="padding-top:22px"><button data-act="txOpen" style="display:flex;gap:6px;align-items:center;font-size:18px;font-weight:700">${a.length} transaction${a.length>1?'s':''} <span class="mut" style="transform:rotate(${UI.txOpen?0:180}deg)">${I('up',16)}</span></button><span class="mut">${I('filt',17)}</span></div>${UI.txOpen?a.map(x=>{const buy=x.type==='Buy'||x.type==='Opened';const atT=x.ak==='mc'?'$'+abbr(x.at)+' MC':fmtP(x.at);return `<div style="padding:8px 16px"><div style="display:flex;justify-content:space-between"><b class="${buy?'up':'dn'}" style="font-size:19px;font-weight:700">${x.type==='Buy'?'Bought':x.type==='Sell'?'Sold':x.type}</b><b style="font-size:19px">${buy?'+':'-'}$${nf(x.amt)}</b></div><div class="mut" style="display:flex;justify-content:space-between;font-size:12px;margin-top:3px"><span>${x.lbl||dt(x.ts)}</span><span>${x.qty?abbr(x.qty)+' at ':''}${atT}</span></div></div>`}).join(''):''}`}
-function holdersTab(t){
-if(t.dead||t.kind==='perp')return emptyBox(t.kind==='perp'?'Perp markets have no holders.':'No holders yet.');
+function tokenHolders(t){
 const supply=Math.max(t.mc/t.p,1e-12),hs=[];
 for(const [key,id] of Object.entries(NPC_BY_NAME)){
 const wallet=NPC_MANAGER.get(id),portfolio=wallet?.portfolio?.[t.id],legacy=NH[key]?.[t.id];
 const qty=Number(portfolio?.quantity??legacy?.qty??0);if(!(qty>1e-12))continue;
 const avgMC=Number(legacy?.mc)>0?Number(legacy.mc):(Number(portfolio?.averagePrice)>0?Number(portfolio.averagePrice)*supply:t.mc);
-const change=avgMC>0?(t.mc/avgMC-1)*100:0;
-hs.push({key,n:npcDisplayName(key),qty,value:qty*t.p,avgMC,change,bot:true});
+const change=avgMC>0?(t.mc/avgMC-1)*100:0;hs.push({key,n:npcDisplayName(key),qty,value:qty*t.p,avgMC,change,bot:true});
 }
 for(const p of S.pos.filter(x=>x.open&&x.kind==='token'&&x.id===t.id&&x.qty>1e-12)){
 const avgMC=Number(p.entryMC)>0?Number(p.entryMC):(Number(p.invested)>0?Number(p.invested)/p.qty*supply:t.mc);
-const change=avgMC>0?(t.mc/avgMC-1)*100:0;
-hs.push({key:S.user.username,n:S.user.username,qty:p.qty,value:p.qty*t.p,avgMC,change,me:true});
+const change=avgMC>0?(t.mc/avgMC-1)*100:0;hs.push({key:S.user.username,n:S.user.username,qty:p.qty,value:p.qty*t.p,avgMC,change,me:true});
 }
-hs.sort((a,b)=>b.value-a.value);
+return hs.sort((a,b)=>b.value-a.value)}
+function holdersTab(t){
+if(t.dead||t.kind==='perp')return emptyBox(t.kind==='perp'?'Perp markets have no holders.':'No holders yet.');
+const hs=tokenHolders(t);
+
 const visible=UI.tHold?hs.filter(h=>h.me||S.follows.includes(h.key)):hs;
 return `<div class="holder-tools"><div class="tg"><button class="sw ${UI.tHold?'on':''}" style="width:42px;height:24px" data-act="tHold"></button>Following</div><span class="holder-count">${visible.length.toLocaleString('en-US')} holders</span></div>`+(visible.length?`<div class="list holder-list">${visible.map(h=>`<div class="row holder-row" data-act="trader" data-h="${esc(h.key)}">${tAv(h.n,42)}<div class="mid"><div class="nm">${esc(h.n)}${h.me?'<span class="pill">You</span>':h.bot?'<span class="pill">NPC</span>':''}</div><div class="holder-entry">Avg. entry: ${abbr(h.avgMC)} MC</div></div><div class="rt holder-metrics"><div class="holder-value">${usd(h.value)}</div><div class="holder-change ${h.change>=0?'up':'dn'}">${h.change>=0?'+':''}${h.change.toFixed(2)}%</div></div></div>`).join('')}</div>`:emptyBox(UI.tHold?'No holders you follow.':'No holders yet.'));
 }
 function feedTab(t){const ps=[...thesis(t.id).map((x,i)=>({me:1,n:S.user.username,pnl:null,txt:x.txt,date:x.lbl||dt(x.ts),mc:x.mc,likes:x.likes,type:'Thesis'})),...tokPosts(t)];const list=UI.tThes?ps.filter(p=>p.type==='Thesis'):ps;
 return `<div style="padding:8px 16px"><div class="tg"><span>Thesis only</span><button class="sw ${UI.tThes?'on':''}" style="width:42px;height:24px" data-act="tThes"></button></div></div>`+(list.length?'':emptyBox('No thesis posted yet.'))+list.map(p=>`<div class="fi" style="align-items:flex-start">${tAv(p.n,34)}<div class="b"><div class="top">${esc(p.n)}${chipT(p.type)}<span class="ago">${p.date} at $${abbr(p.mc)} MC</span></div>${p.pnl!=null?`<div class="ln" style="margin-bottom:6px">${ico(t,22)}<b class="${p.pnl<0?'dn':'up'}">${sgn(p.pnl)}</b><span class="${p.pc<0?'dn':'up'}" style="font-size:12px">(${pct(p.pc)})</span></div>`:''}<div style="font-size:14px">${esc(p.txt)}</div><div class="tg" style="margin-top:6px">${I('heart',16)} ${p.likes}</div></div></div>`).join('')}
-/* transaction stats: deterministic per second from (token, time), consistent with 24h volume */
-const TXW={'5M':5,'1H':60,'1D':1440},TXC={},LIVE_TX={};
-const noteTx=(id,buy,usd)=>{const a=LIVE_TX[id]||(LIVE_TX[id]=[]);a.push({ts:Date.now(),buy,usd});if(a.length>200)a.shift()};
-function txSec(t,sec){const vd=t.vol||0;if(t.dead||!(vd>0))return null;const h=hash(t.id),avg=Math.max(5+h%25,vd/86400/3),lam=vd/86400/avg,r=rng((h+Math.imul(sec,0x9E3779B1))>>>0),pb=.45+(h%20)/100;let n=Math.floor(lam)+(r()<lam%1?1:0);if(!n)return null;const o=[0,0,0,0];for(;n>0;n--){const u=avg*(.4+1.2*r());if(r()<pb){o[0]++;o[2]+=u}else{o[1]++;o[3]+=u}}return o}
-function txMin(t,m){const c=TXC[t.id]||(TXC[t.id]=new Map());let v=c.get(m);if(!v){v=[0,0,0,0];for(let q=m*60;q<m*60+60;q++){const e=txSec(t,q);if(e)for(let i=0;i<4;i++)v[i]+=e[i]}c.set(m,v);if(c.size>1500)c.delete(c.keys().next().value)}return v}
-function txStats(t,tf){const W=TXW[tf]||60,now=Date.now(),cm=Math.floor(now/6e4),o=[0,0,0,0];
-for(let m=cm-W+1;m<cm;m++){const v=txMin(t,m);for(let i=0;i<4;i++)o[i]+=v[i]}
-for(let q=cm*60;q<=Math.floor(now/1000);q++){const e=txSec(t,q);if(e)for(let i=0;i<4;i++)o[i]+=e[i]}
-for(const x of LIVE_TX[t.id]||[])if(x.ts>now-W*6e4){o[x.buy?0:1]++;o[x.buy?2:3]+=x.usd}return o}
+/* Transaction metrics come only from executed virtual trades in the NPC ledger. */
+const TXW={'5M':5,'1H':60,'1D':1440};
+function txStats(t,tf){
+const cutoff=Date.now()-(TXW[tf]||60)*60000,buyers=new Set(),sellers=new Set();let buys=0,sells=0,buyVol=0,sellVol=0;
+for(const tx of NPC_MANAGER.transactions){if(tx.asset!==t.id||tx.timestamp<cutoff)continue;
+if(tx.side==='BUY'){buys++;buyVol+=Number(tx.gross)||0;buyers.add(tx.npcId)}
+else if(tx.side==='SELL'){sells++;sellVol+=Number(tx.gross)||0;sellers.add(tx.npcId)}}
+return [buys,sells,buyVol,sellVol,buyers.size,sellers.size]}
 const txMk=(a,b)=>`<div style="display:flex;gap:6px;margin:6px 0"><div style="flex:${a||1};height:3px;background:var(--up);border-radius:2px"></div><div style="flex:${b||1};height:3px;background:var(--dn);border-radius:2px"></div></div>`;
-function txBlock(t){const [b,s,vb,vs]=txStats(t,UI.abTf),bu=Math.ceil(b*.8),se=Math.ceil(s*.8),row=(x,y,mt)=>`<div style="display:flex;justify-content:space-between;font-size:17px;margin-top:${mt}px"><span>${x}</span><span>${y}</span></div>`;
+function txBlock(t){const [b,s,vb,vs,bu,se]=txStats(t,UI.abTf),row=(x,y,mt)=>`<div style="display:flex;justify-content:space-between;font-size:17px;margin-top:${mt}px"><span>${x}</span><span>${y}</span></div>`;
 return row(b+' buys',s+' sells',14)+txMk(b,s)+row('$'+abbr(vb)+' vol.','$'+abbr(vs)+' vol.',12)+txMk(vb,vs)+row(bu+' buyers',se+' sellers',12)+txMk(bu,se)}
 function aboutTab(t){const h=hash(t.id),dead=t.dead,perp=t.kind==='perp';const mk=(a,b)=>{const s=a+b||1;return `<div style="display:flex;gap:6px;margin:6px 0"><div style="flex:${a||1};height:3px;background:var(--up);border-radius:2px"></div><div style="flex:${b||1};height:3px;background:var(--dn);border-radius:2px"></div></div>`};
 const sup=t.mc/t.p;
@@ -328,7 +328,7 @@ const st=(a,b)=>`<div class="rl" style="border:0"><span class="mut">${a}</span><
 return `<div class="pad"><div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><h3 style="margin:0;font-size:19px;text-align:left">Description</h3><a data-act="srchX" style="display:flex;gap:5px;align-items:center;font-weight:700;font-size:13px;cursor:pointer">${I('search',15)} Search on X</a></div><p class="mut" style="margin:10px 0">${esc(t.name)}</p><div class="hs" style="padding:0"><button class="btn" style="display:flex;gap:8px;align-items:center" data-act="srchX">${I('globe',18)} Website</button><button class="btn" data-act="srchX">𝕏 X/Twitter</button></div>
 ${perp?'':`<div style="display:flex;justify-content:space-between;align-items:center;margin-top:28px"><h3 style="margin:0;font-size:19px">Transactions</h3><div class="sw2">${['5M','1H','1D'].map(x=>`<button class="${UI.abTf===x?'on':''}" data-act="abTf" data-v="${x}">${x}</button>`).join('')}</div></div>
 <div id="abTx">${txBlock(t)}</div>
-<h3 style="margin:28px 0 8px;font-size:19px;text-align:left">Holders</h3>${st('Number of holders',dead?530:h%900+40)}${st('Top 10 Holding',((h%300)/100+1).toFixed(2)+'%')}<button class="opr" style="margin-top:12px" data-act="srchX"><span style="font-size:18px">🪪</span><span class="g"><div class="t">On the ${esc(t.sym)} team?</div><div class="d">Apply for a team tag so holders see your updates</div></span>${I('chev',16)}</button>`}
+<h3 style="margin:28px 0 8px;font-size:19px;text-align:left">Holders</h3>${st('Number of holders',tokenHolders(t).length)}${st('Top 10 Holding',(t.mc>0?tokenHolders(t).slice(0,10).reduce((v,x)=>v+x.value,0)/t.mc*100:0).toFixed(2)+'%')}<button class="opr" style="margin-top:12px" data-act="srchX"><span style="font-size:18px">🪪</span><span class="g"><div class="t">On the ${esc(t.sym)} team?</div><div class="d">Apply for a team tag so holders see your updates</div></span>${I('chev',16)}</button>`}
 <h3 style="margin:28px 0 8px;font-size:19px;text-align:left">Stats</h3>${perp?st('Max leverage',t.lev+'x')+st('24h volume','$'+abbr(t.vol))+st('Funding (1h)',(h%9/1000).toFixed(4)+'%'):st('Market cap','$'+abbr(t.mc))+st('24h volume',dead?'$0':'$'+abbr(t.vol))+st('Liquidity','$'+abbr(Math.max(t.mc*.96,1000)))+st('Supply',abbr(sup))+st('Created',(h%60+3)+' days ago')+st('Launchpad','Pump.fun')+st('Network','Solana')+`<div class="rl" style="border:0"><span class="mut">Contract address</span><b data-act="copyAddr" data-v="F${h.toString(16)}o...pump" style="cursor:pointer">F${h.toString(16).slice(0,5)}...pump ${I('copy',13)}</b></div>`}</div>`}
 function pgToken(r){const id=decodeURIComponent(r[0]||'');const t=DB[id];if(!t)return `<div class="page">${emptyBox('Token not found.')}</div>`;
 const perp=t.kind==='perp',dead=t.dead;const held=S.pos.filter(p=>p.open&&p.id===id);const pos=held[0];
@@ -629,13 +629,25 @@ TN.filter(n=>!AR[n]).sort((a,b)=>hash(a)-hash(b)).forEach((n,i)=>AR[n]=left[i%le
 
 const archOf=n=>AR[n]||'small';
 const NPC_MANAGER=new window.APEXNPCCore.NPCManager({maxPopulation:50000,feeRate:SPOT_FEE});
-const NPC_SCHEDULER=new window.APEXNPCScheduler.NPCScheduler(NPC_MANAGER,{seed:'apex-npc-core-v1',maxActionsPerTick:3,maxScansPerTick:5000});
+const NPC_SCHEDULER=new window.APEXNPCScheduler.NPCScheduler(NPC_MANAGER,{seed:'apex-npc-core-v1',maxActionsPerTick:48,maxScansPerTick:5000});
 const NPC_STORAGE=new window.APEXNPCStorage.NPCStorage();
 const NPC_SIMULATION=new window.APEXNPCSimulation.OfflineSimulation({stepMs:30000,maxElapsedMs:24*60*60*1000,maxStepsPerResume:2880,batchSize:120});
 const NPC_BY_NAME={};let NPC_READY=false,npcSaveTimer=null,npcLastSave=0;
 const coreTypeForLegacy=n=>({whale:'whale',sniper:'dip_trader',fomo:'fomo_retail',dev:'dip_trader',pro:'pro_trader',copy:'copy_trader',degen:'degen',small:'fomo_retail',kol:'copy_trader'})[archOf(n)]||'fomo_retail';
 function npcDisplayName(name){const bot=NPC_MANAGER.get(NPC_BY_NAME[name]);return bot?.displayName||name}
-function ensureCoreNPCs(){for(const name of TN){let npc=NPC_MANAGER.list({includeInactive:true}).find(x=>x.name===name);if(!npc)npc=NPC_MANAGER.create(coreTypeForLegacy(name),{id:'bot_'+hash(name).toString(16),name});NPC_BY_NAME[name]=npc.id}NPC_MANAGER.assignDisplayNames()}
+function ensureCoreNPCs(){
+const all=NPC_MANAGER.list({includeInactive:true}),byName=new Map(all.map(n=>[n.name,n]));
+for(const name of TN){let npc=byName.get(name);if(!npc)npc=NPC_MANAGER.create(coreTypeForLegacy(name),{id:'bot_'+hash(name).toString(16),name});NPC_BY_NAME[name]=npc.id}
+const pool=[['fomo_retail','fomo'],['dip_trader','small'],['pro_trader','pro'],['degen','degen'],['copy_trader','copy'],['whale','whale']];
+let index=1;
+while(NPC_MANAGER.list().length<500){
+const key='apex_npc_'+String(index).padStart(4,'0');index++;
+let npc=byName.get(key);const pair=pool[(index*37)%pool.length];
+if(!npc)npc=NPC_MANAGER.create(pair[0],{id:'bot_auto_'+String(index).padStart(6,'0'),name:key});
+if(!TN.includes(key))TN.push(key);AR[key]=pair[1];NPC_BY_NAME[key]=npc.id;
+if(!TR[key])TR[key]={name:key,followers:50+hash(key)%25000,pnl:0,win:50};
+}
+NPC_MANAGER.assignDisplayNames()}
 function npcRangePnl(name,range){
 if(!NPC_READY||!NPC_BY_NAME[name])return null;
 const id=NPC_BY_NAME[name],duration=({'24h':86400000,'7d':604800000,'30d':2592000000,'All':Infinity})[range]??86400000,cutoff=duration===Infinity?0:Date.now()-duration;
@@ -662,8 +674,8 @@ const liveTok=()=>ALL.filter(t=>t.kind==='token'&&!t.dead);
 const nCount=n=>Object.keys(nh(n)).length;
 function nBuy(n,t,usd,note){if(!NPC_READY||t.p>t.p0*3)return null;const wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(!wallet)return null;usd=Math.min(usd,.07*depth(t),wallet.cashBalance);if(!(usd>=3))return null;const k=quoteBuy(t,usd),mcAt=t.mc*k.px/t.p,H=nh(n),h=H[t.id]||(H[t.id]={qty:0,cost:0,mc:0,p0:t.p,ts:Date.now()});try{NPC_MANAGER.buy(wallet.id,t.id,k.qty,k.px,{feeRate:k.fee/Math.max(k.qty*k.px,1e-12),timestamp:Date.now()})}catch(e){return null}
 h.mc=(h.mc*h.cost+mcAt*usd)/(h.cost+usd);h.p0=(h.p0*h.cost+t.p*usd)/(h.cost+usd);h.qty+=k.qty;h.cost+=usd;
-movePrice(t,k.move);noteTx(t.id,true,usd);persistNPC();return {tr:n,type:'Buy',id:t.id,amt:usd,at:mcAt,ak:'mc',note,ts:Date.now()}}
-function nSell(n,id,frac,note){const t=DB[id],H=nh(n),h=H[id],wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(!NPC_READY||!t||!h||!wallet)return null;let q=h.qty*Math.min(frac,1),k=quoteSell(t,q);if(k.impact>.1){q*=.1/k.impact;k=quoteSell(t,q)}const f=q/h.qty,mcAt=t.mc,full=f>=.97;try{NPC_MANAGER.sell(wallet.id,id,q,t.p,{feeAmount:q*t.p-k.out,timestamp:Date.now()})}catch(e){return null}h.qty-=q;h.cost*=1-f;if(full)delete H[id];movePrice(t,k.move);noteTx(id,false,k.out);persistNPC();return {tr:n,type:full?'Sell':'Reduced',id,amt:k.out,at:mcAt,ak:'mc',note,ts:Date.now()}}
+movePrice(t,k.move);persistNPC();return {tr:n,type:'Buy',id:t.id,amt:usd,at:mcAt,ak:'mc',note,ts:Date.now()}}
+function nSell(n,id,frac,note){const t=DB[id],H=nh(n),h=H[id],wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(!NPC_READY||!t||!h||!wallet)return null;let q=h.qty*Math.min(frac,1),k=quoteSell(t,q);if(k.impact>.1){q*=.1/k.impact;k=quoteSell(t,q)}const f=q/h.qty,mcAt=t.mc,full=f>=.97;try{NPC_MANAGER.sell(wallet.id,id,q,t.p,{feeAmount:q*t.p-k.out,timestamp:Date.now()})}catch(e){return null}h.qty-=q;h.cost*=1-f;if(full)delete H[id];movePrice(t,k.move);persistNPC();return {tr:n,type:full?'Sell':'Reduced',id,amt:k.out,at:mcAt,ak:'mc',note,ts:Date.now()}}
 const nPnl=p=>{const t=DB[p.id];return(t.p/p.entry-1)*(p.side==='long'?1:-1)*p.lev};
 function nPerp(n,t,margin,lev,side,note){if(!NPC_READY||NP[n]||!t||t.kind!=='perp')return null;lev=Math.min(lev,t.lev);const wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(!wallet)return null;margin=Math.min(margin,wallet.cashBalance);if(!(margin>=10))return null;try{NPC_MANAGER.reserve(wallet.id,margin,'PERP:'+t.id,Date.now())}catch(e){return null}NP[n]={id:t.id,side,lev,margin,entry:t.p,ts:Date.now()};persistNPC();return {tr:n,type:'Opened',id:t.id,amt:margin*lev,at:t.p,ak:'px',lev,side,note,ts:Date.now()}}
 function nPerpClose(n,note){const p=NP[n];if(!p)return null;const t=DB[p.id],liq=isLiq(p),v=liq?0:Math.max(0,p.margin*(1+nPnl(p))),pnl=v-p.margin,wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(wallet){try{NPC_MANAGER.release(wallet.id,p.margin,v,'PERP:'+p.id,Date.now())}catch(e){return null}}delete NP[n];persistNPC();return {tr:n,type:liq?'Liquidated':'Closed',id:p.id,amt:p.margin*p.lev,at:t.p,ak:'px',lev:p.lev,side:p.side,pnl,pct:pnl/p.margin*100,note,ts:Date.now()}}
@@ -711,7 +723,7 @@ if(f.type==='Opened'&&f.lev)return nPerp(n,t,Math.max(20,Math.min(f.amt/f.lev*.2
 if(f.type==='Sell'||f.type==='Reduced')return H[f.id]?nSell(n,f.id,f.type==='Sell'?1:.5,note):null;
 if((f.type==='Closed'||f.type==='Liquidated')&&NP[n]&&NP[n].id===f.id)return nPerpClose(n,note);return null}};
 function pickN(f){let tot=0;const c=TN.filter(f).map(n=>[n,tot+=ARCH[archOf(n)].rate]),x=Math.random()*tot;return (c.find(e=>e[1]>=x)||c[c.length-1]||[])[0]}
-function npcStep(){if(!NPC_READY)return[];const out=[],now=Date.now();for(let i=CROWD.length-1;i>=0;i--)if(CROWD[i].at<=now){const c=CROWD.splice(i,1)[0],t=DB[c.id],n=pickN(x=>/^(fomo|small)$/.test(archOf(x))),it=n&&t&&nBuy(n,t,archOf(n)==='fomo'?rnd(150,900):rnd(10,80),'Following the KOL call');if(it)out.push(it)}NPC_SCHEDULER.tick(now,{},n=>{const strategy=archOf(n.name);return B[strategy]?B[strategy](n.name):null},(n,intent)=>{if(intent)out.push(intent)},3);return out}
+function npcStep(){if(!NPC_READY)return[];const out=[],now=Date.now();for(let i=CROWD.length-1;i>=0;i--)if(CROWD[i].at<=now){const c=CROWD.splice(i,1)[0],t=DB[c.id],n=pickN(x=>/^(fomo|small)$/.test(archOf(x))),it=n&&t&&nBuy(n,t,archOf(n)==='fomo'?rnd(150,900):rnd(10,80),'Following the KOL call');if(it)out.push(it)}NPC_SCHEDULER.tick(now,{},n=>{const strategy=archOf(n.name);return B[strategy]?B[strategy](n.name):null},(n,intent)=>{if(intent)out.push(intent)},48);return out}
 function feedTick(){const its=npcStep(),it=its[0];for(const x of its){FEED.unshift(x);followAlert(x)}while(FEED.length>80)FEED.pop();
 if(it&&/feed/.test(location.hash)&&window.scrollY<120&&$('#feedList')&&!UI.fHidden.includes(it.type)&&(!UI.fFol||S.follows.includes(it.tr)))$('#feedList').innerHTML=feedList()}
 function notifTick(){if(!S.nt.enable||S.nt.pause||!S.nt.trending)return;const t=pick(ALL.filter(x=>x.kind==='token'&&!x.dead));S.notifs.unshift({t:`Trending: ${t.sym} is being traded by ${Math.floor(rnd(6,40))} users`,ts:Date.now(),u:1});S.notifs=S.notifs.slice(0,20);save();if(/home|^$/.test(location.hash.replace(/^#\/?/,'')||'home')&&!$('#ov'))render(true)}
