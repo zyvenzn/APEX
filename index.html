@@ -900,7 +900,22 @@ const AO={kv4rl:'whale',thinvalue:'whale',YetzerHaraTrap:'whale','0xForgivable':
 const AR={};{const left=[];for(const k in ARCH)for(let i=0;i<ARCH[k].n;i++)left.push(k);
 for(const n in AO){AR[n]=AO[n];left.splice(left.indexOf(AO[n]),1)}
 TN.filter(n=>!AR[n]).sort((a,b)=>hash(a)-hash(b)).forEach((n,i)=>AR[n]=left[i%left.length])}
+
 const archOf=n=>AR[n]||'small';
+const NPC_MANAGER=new window.APEXNPCCore.NPCManager({maxPopulation:50000,feeRate:SPOT_FEE});
+const NPC_SCHEDULER=new window.APEXNPCScheduler.NPCScheduler(NPC_MANAGER,{seed:'apex-npc-core-v1',maxActionsPerTick:3,maxScansPerTick:5000});
+const NPC_STORAGE=new window.APEXNPCStorage.NPCStorage();
+const NPC_SIMULATION=new window.APEXNPCSimulation.OfflineSimulation({stepMs:30000,maxElapsedMs:24*60*60*1000,maxStepsPerResume:2880,batchSize:120});
+const NPC_BY_NAME={};let NPC_READY=false,npcSaveTimer=null,npcLastSave=0;
+const coreTypeForLegacy=n=>({whale:'whale',sniper:'dip_trader',fomo:'fomo_retail',dev:'dip_trader',pro:'pro_trader',copy:'copy_trader',degen:'degen',small:'fomo_retail',kol:'copy_trader'})[archOf(n)]||'fomo_retail';
+function ensureCoreNPCs(){for(const name of TN){let npc=NPC_MANAGER.list({includeInactive:true}).find(x=>x.name===name);if(!npc)npc=NPC_MANAGER.create(coreTypeForLegacy(name),{id:'bot_'+hash(name).toString(16),name});NPC_BY_NAME[name]=npc.id}}
+function npcRuntimeSnapshot(){return{NH:JSON.parse(JSON.stringify(NH)),NP:JSON.parse(JSON.stringify(NP)),NC:Object.fromEntries(Object.entries(NC).map(([k,v])=>[k,[...v]])),CROWD:CROWD.map(x=>({...x})),scheduler:NPC_SCHEDULER.exportState(),savedAt:Date.now()}}
+async function persistNPCNow(){if(!NPC_READY)return;const state=NPC_MANAGER.exportState();state.extra=npcRuntimeSnapshot();await NPC_STORAGE.saveState(state);npcLastSave=Date.now()}
+function persistNPC(){if(!NPC_READY)return;clearTimeout(npcSaveTimer);npcSaveTimer=setTimeout(()=>persistNPCNow().catch(e=>console.warn('NPC save failed',e)),2500)}
+async function initializeNPC(){try{const state=await NPC_STORAGE.loadState();if(state){NPC_MANAGER.importState(state);const x=state.extra||{};Object.assign(NH,x.NH||{});Object.assign(NP,x.NP||{});for(const [k,v] of Object.entries(x.NC||{}))NC[k]=new Set(v);if(Array.isArray(x.CROWD))CROWD.push(...x.CROWD);if(x.scheduler)NPC_SCHEDULER.importState(x.scheduler)}ensureCoreNPCs();if(!state?.extra?.scheduler)NPC_SCHEDULER.initialize(Date.now());NPC_READY=true;const from=state?.extra?.savedAt||state?.savedAt||Date.now(),to=Date.now();if(to>from){await NPC_SIMULATION.catchUp({from,to,step:async(at)=>{for(const t of ALL){if(t.dead)continue;const d=(Math.random()-.5)*2*t.vola;t.p=Math.max(t.p*(1+d),1e-12);if(t.kind==='token')t.mc=t.mc0*(t.p/t.p0);t.chg=(t.p/t.base-1)*100;t.h.push(t.p);if(t.h.length>90)t.h.shift()}const out=[];NPC_SCHEDULER.tick(at,{},n=>{const strategy=archOf(n.name);return B[strategy]?B[strategy](n.name):null},(n,intent)=>{if(intent)out.push(intent)},3);for(const f of out){FEED.unshift(f);followAlert(f)}while(FEED.length>80)FEED.pop()},checkpoint:async()=>{await persistNPCNow()}})}NPC_READY=true;persistNPC();}catch(e){console.error('NPC initialization failed',e);NPC_READY=false}}
+window.addEventListener('pagehide',()=>{if(NPC_READY)persistNPCNow().catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persistNPC()});
+
 const archIc=n=>ARCH[archOf(n)]&&AR[n]?`<span title="${ARCH[archOf(n)].lbl}" style="font-size:12px">${ARCH[archOf(n)].ic}</span>`:'';
 const archTag=n=>AR[n]?`<span class="pill">${ARCH[archOf(n)].ic} ${ARCH[archOf(n)].lbl}</span>`:'';
 const NH={},NP={},NC={},CROWD=[];
@@ -908,18 +923,13 @@ const nh=n=>NH[n]||(NH[n]={});
 const mins=ts=>(Date.now()-ts)/6e4;
 const liveTok=()=>ALL.filter(t=>t.kind==='token'&&!t.dead);
 const nCount=n=>Object.keys(nh(n)).length;
-function nBuy(n,t,usd,note){if(t.p>t.p0*3)return null;usd=Math.min(usd,.07*depth(t));if(!(usd>=3))return null;const k=quoteBuy(t,usd),mcAt=t.mc*k.px/t.p,H=nh(n),h=H[t.id]||(H[t.id]={qty:0,cost:0,mc:0,p0:t.p,ts:Date.now()});
+function nBuy(n,t,usd,note){if(!NPC_READY||t.p>t.p0*3)return null;const wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(!wallet)return null;usd=Math.min(usd,.07*depth(t),wallet.cashBalance);if(!(usd>=3))return null;const k=quoteBuy(t,usd),mcAt=t.mc*k.px/t.p,H=nh(n),h=H[t.id]||(H[t.id]={qty:0,cost:0,mc:0,p0:t.p,ts:Date.now()});try{NPC_MANAGER.buy(wallet.id,t.id,k.qty,k.px,{feeRate:k.fee/Math.max(k.qty*k.px,1e-12),timestamp:Date.now()})}catch(e){return null}
 h.mc=(h.mc*h.cost+mcAt*usd)/(h.cost+usd);h.p0=(h.p0*h.cost+t.p*usd)/(h.cost+usd);h.qty+=k.qty;h.cost+=usd;
-movePrice(t,k.move);noteTx(t.id,true,usd);return {tr:n,type:'Buy',id:t.id,amt:usd,at:mcAt,ak:'mc',note,ts:Date.now()}}
-function nSell(n,id,frac,note){const t=DB[id],H=nh(n),h=H[id];if(!t||!h)return null;let q=h.qty*Math.min(frac,1),k=quoteSell(t,q);
-if(k.impact>.1){q*=.1/k.impact;k=quoteSell(t,q)}
-const f=q/h.qty,mcAt=t.mc,full=f>=.97;h.qty-=q;h.cost*=1-f;if(full)delete H[id];
-movePrice(t,k.move);noteTx(id,false,k.out);return {tr:n,type:full?'Sell':'Reduced',id,amt:k.out,at:mcAt,ak:'mc',note,ts:Date.now()}}
+movePrice(t,k.move);noteTx(t.id,true,usd);persistNPC();return {tr:n,type:'Buy',id:t.id,amt:usd,at:mcAt,ak:'mc',note,ts:Date.now()}}
+function nSell(n,id,frac,note){const t=DB[id],H=nh(n),h=H[id],wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(!NPC_READY||!t||!h||!wallet)return null;let q=h.qty*Math.min(frac,1),k=quoteSell(t,q);if(k.impact>.1){q*=.1/k.impact;k=quoteSell(t,q)}const f=q/h.qty,mcAt=t.mc,full=f>=.97;try{NPC_MANAGER.sell(wallet.id,id,q,t.p,{feeAmount:q*t.p-k.out,timestamp:Date.now()})}catch(e){return null}h.qty-=q;h.cost*=1-f;if(full)delete H[id];movePrice(t,k.move);noteTx(id,false,k.out);persistNPC();return {tr:n,type:full?'Sell':'Reduced',id,amt:k.out,at:mcAt,ak:'mc',note,ts:Date.now()}}
 const nPnl=p=>{const t=DB[p.id];return(t.p/p.entry-1)*(p.side==='long'?1:-1)*p.lev};
-function nPerp(n,t,margin,lev,side,note){if(NP[n]||!t||t.kind!=='perp')return null;lev=Math.min(lev,t.lev);NP[n]={id:t.id,side,lev,margin,entry:t.p,ts:Date.now()};
-return {tr:n,type:'Opened',id:t.id,amt:margin*lev,at:t.p,ak:'px',lev,side,note,ts:Date.now()}}
-function nPerpClose(n,note){const p=NP[n];if(!p)return null;const t=DB[p.id],liq=isLiq(p),v=liq?0:Math.max(0,p.margin*(1+nPnl(p))),pnl=v-p.margin;delete NP[n];
-return {tr:n,type:liq?'Liquidated':'Closed',id:p.id,amt:p.margin*p.lev,at:t.p,ak:'px',lev:p.lev,side:p.side,pnl,pct:pnl/p.margin*100,note,ts:Date.now()}}
+function nPerp(n,t,margin,lev,side,note){if(!NPC_READY||NP[n]||!t||t.kind!=='perp')return null;lev=Math.min(lev,t.lev);const wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(!wallet)return null;margin=Math.min(margin,wallet.cashBalance);if(!(margin>=10))return null;try{NPC_MANAGER.reserve(wallet.id,margin,'PERP:'+t.id,Date.now())}catch(e){return null}NP[n]={id:t.id,side,lev,margin,entry:t.p,ts:Date.now()};persistNPC();return {tr:n,type:'Opened',id:t.id,amt:margin*lev,at:t.p,ak:'px',lev,side,note,ts:Date.now()}}
+function nPerpClose(n,note){const p=NP[n];if(!p)return null;const t=DB[p.id],liq=isLiq(p),v=liq?0:Math.max(0,p.margin*(1+nPnl(p))),pnl=v-p.margin,wallet=NPC_MANAGER.get(NPC_BY_NAME[n]);if(wallet){try{NPC_MANAGER.release(wallet.id,p.margin,v,'PERP:'+p.id,Date.now())}catch(e){return null}}delete NP[n];persistNPC();return {tr:n,type:liq?'Liquidated':'Closed',id:p.id,amt:p.margin*p.lev,at:t.p,ak:'px',lev:p.lev,side:p.side,pnl,pct:pnl/p.margin*100,note,ts:Date.now()}}
 const LEAD=()=>[...new Set([...LBT.slice(0,6).map(x=>x[0]),...TN.slice().sort((a,b)=>TR[b].followers-TR[a].followers).slice(0,4)])].filter(l=>archOf(l)!=='copy');
 const B={
 /* buys memecoins at low MC, sells between $70K and $100K MC */
@@ -964,10 +974,7 @@ if(f.type==='Opened'&&f.lev)return nPerp(n,t,Math.max(20,Math.min(f.amt/f.lev*.2
 if(f.type==='Sell'||f.type==='Reduced')return H[f.id]?nSell(n,f.id,f.type==='Sell'?1:.5,note):null;
 if((f.type==='Closed'||f.type==='Liquidated')&&NP[n]&&NP[n].id===f.id)return nPerpClose(n,note);return null}};
 function pickN(f){let tot=0;const c=TN.filter(f).map(n=>[n,tot+=ARCH[archOf(n)].rate]),x=Math.random()*tot;return (c.find(e=>e[1]>=x)||c[c.length-1]||[])[0]}
-function npcStep(){const out=[],now=Date.now();
-for(let i=CROWD.length-1;i>=0;i--)if(CROWD[i].at<=now){const c=CROWD.splice(i,1)[0],t=DB[c.id],n=pickN(x=>/^(fomo|small)$/.test(archOf(x))),it=n&&t&&nBuy(n,t,archOf(n)==='fomo'?rnd(150,900):rnd(10,80),'Following the KOL call');if(it)out.push(it)}
-let it=null;for(let k=0;k<12&&!it;k++){const n=pickN(()=>true);it=B[archOf(n)](n)}
-if(it)out.push(it);return out}
+function npcStep(){if(!NPC_READY)return[];const out=[],now=Date.now();for(let i=CROWD.length-1;i>=0;i--)if(CROWD[i].at<=now){const c=CROWD.splice(i,1)[0],t=DB[c.id],n=pickN(x=>/^(fomo|small)$/.test(archOf(x))),it=n&&t&&nBuy(n,t,archOf(n)==='fomo'?rnd(150,900):rnd(10,80),'Following the KOL call');if(it)out.push(it)}NPC_SCHEDULER.tick(now,{},n=>{const strategy=archOf(n.name);return B[strategy]?B[strategy](n.name):null},(n,intent)=>{if(intent)out.push(intent)},3);return out}
 function feedTick(){const its=npcStep(),it=its[0];for(const x of its){FEED.unshift(x);followAlert(x)}while(FEED.length>80)FEED.pop();
 if(it&&/feed/.test(location.hash)&&window.scrollY<120&&$('#feedList')&&!UI.fHidden.includes(it.type)&&(!UI.fFol||S.follows.includes(it.tr)))$('#feedList').innerHTML=feedList()}
 function notifTick(){if(!S.nt.enable||S.nt.pause||!S.nt.trending)return;const t=pick(ALL.filter(x=>x.kind==='token'&&!x.dead));S.notifs.unshift({t:`Trending: ${t.sym} is being traded by ${Math.floor(rnd(6,40))} users`,ts:Date.now(),u:1});S.notifs=S.notifs.slice(0,20);save();if(/home|^$/.test(location.hash.replace(/^#\/?/,'')||'home')&&!$('#ov'))render(true)}
@@ -984,7 +991,7 @@ const dock=document.createElement('nav');dock.className='dock';dock.innerHTML=NA
 if(!location.hash)history.replaceState(null,'','#/home');
 if(!S.loggedIn)showLogin();
 render();
-setInterval(tick,1500);setInterval(feedTick,3200);setInterval(notifTick,45000);
-window.__apex={S,DB,UI,go,ACT,npc:{AR,ARCH,step:npcStep,FEED}};
+setInterval(tick,1500);setInterval(feedTick,3200);setInterval(notifTick,45000);initializeNPC();setInterval(()=>{if(NPC_READY&&Date.now()-npcLastSave>20000)persistNPC()},20000);
+window.__apex={S,DB,UI,go,ACT,npc:{AR,ARCH,step:npcStep,FEED,core:window.APEXNPCCore||null,storage:window.APEXNPCStorage||null,scheduler:window.APEXNPCScheduler||null,simulation:window.APEXNPCSimulation||null,manager:NPC_MANAGER,schedulerInstance:NPC_SCHEDULER,ready:()=>NPC_READY}};
 })();
 </script></body></html>
