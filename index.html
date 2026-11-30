@@ -267,7 +267,7 @@ return{NPCStorage};
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.APEXNPCScheduler=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const hashSeed=s=>{let h=2166136261;for(let i=0;i<String(s).length;i++){h^=String(s).charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
-class SeededRandom{constructor(seed=1){this.state=hashSeed(seed)||1}next(){let t=this.state+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}range(min,max){return min+(max-min)*this.next()}int(min,max){return Math.floor(this.range(min,max+1))}}
+class SeededRandom{constructor(seed=1){this.state=hashSeed(seed)||1}next(){this.state=(this.state+0x6D2B79F5)>>>0;let t=this.state;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}range(min,max){return min+(max-min)*this.next()}int(min,max){return Math.floor(this.range(min,max+1))}}
 class NPCScheduler{
  constructor(manager,{seed='apex',maxActionsPerTick=100,maxScansPerTick=5000}={}){this.manager=manager;this.random=new SeededRandom(seed);this.maxActionsPerTick=maxActionsPerTick;this.maxScansPerTick=maxScansPerTick;this.cursor=0;this.totalActions=0;this.lastTickAt=0}
  initialize(now=Date.now()){for(const n of this.manager.list()){if(n.nextActionAt==null||!Number.isFinite(n.nextActionAt))n.nextActionAt=now+this._interval(n)}} 
