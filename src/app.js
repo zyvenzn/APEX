@@ -291,13 +291,21 @@ P.eye='<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" c
 function txList(t){const a=S.act.filter(x=>x.id===t.id);if(!a.length)return '';return `<div class="ph" style="padding-top:22px"><button data-act="txOpen" style="display:flex;gap:6px;align-items:center;font-size:18px;font-weight:700">${a.length} transaction${a.length>1?'s':''} <span class="mut" style="transform:rotate(${UI.txOpen?0:180}deg)">${I('up',16)}</span></button><span class="mut">${I('filt',17)}</span></div>${UI.txOpen?a.map(x=>{const buy=x.type==='Buy'||x.type==='Opened';const atT=x.ak==='mc'?'$'+abbr(x.at)+' MC':fmtP(x.at);return `<div style="padding:8px 16px"><div style="display:flex;justify-content:space-between"><b class="${buy?'up':'dn'}" style="font-size:19px;font-weight:700">${x.type==='Buy'?'Bought':x.type==='Sell'?'Sold':x.type}</b><b style="font-size:19px">${buy?'+':'-'}$${nf(x.amt)}</b></div><div class="mut" style="display:flex;justify-content:space-between;font-size:12px;margin-top:3px"><span>${x.lbl||dt(x.ts)}</span><span>${x.qty?abbr(x.qty)+' at ':''}${atT}</span></div></div>`}).join(''):''}`}
 function holdersTab(t){
 if(t.dead||t.kind==='perp')return emptyBox(t.kind==='perp'?'Perp markets have no holders.':'No holders yet.');
-const r=rng(hash('h'+t.id)),supply=Math.max(t.mc/t.p,1e-12);
-let hs=Array.from({length:8},(_,i)=>{const n=TN[17+Math.floor(r()*(TN.length-18))];return {n,pc:Math.max(.2,(8-i)*r()*1.2),v:t.mc*(8-i)*r()*.012}});
-for(const [n,holdings] of Object.entries(NH)){const holding=holdings[t.id];if(holding&&holding.qty>1e-12)hs.push({n:npcDisplayName(n),key:n,pc:holding.qty/supply*100,v:holding.qty*t.p,bot:1})}
-const held=S.pos.find(p=>p.open&&p.id===t.id);if(held)hs.push({n:S.user.username,pc:held.qty/supply*100,v:val(held),me:1});
-hs.sort((a,b)=>b.v-a.v);
-if(UI.tHold)hs=hs.filter(h=>h.me||S.follows.includes(h.key||h.n));
-return `<div style="padding:8px 16px"><div class="tg"><button class="sw ${UI.tHold?'on':''}" style="width:42px;height:24px" data-act="tHold"></button>Following</div></div>`+(hs.length?`<div class="list">${hs.map((h,i)=>`<div class="row" data-act="trader" data-h="${esc(h.key||h.n)}"><span class="rk">${i+1}.</span>${tAv(h.n,36)}<div class="mid"><div class="nm">${esc(h.n)}${h.me?'<span class="pill">You</span>':h.bot?'<span class="pill">NPC</span>':''}</div><div class="sub">${h.pc.toFixed(2)}% supply</div></div><div class="rt"><div class="px">$${abbr(h.v)}</div></div></div>`).join('')}</div>`:emptyBox('No holders you follow.'))
+const supply=Math.max(t.mc/t.p,1e-12),hs=[];
+for(const [key,holdings] of Object.entries(NH)){
+const h=holdings[t.id];if(!h||!(h.qty>1e-12))continue;
+const avgMC=Number(h.mc)>0?Number(h.mc):(Number(h.cost)>0?Number(h.cost)/h.qty*supply:t.mc);
+const change=avgMC>0?(t.mc/avgMC-1)*100:0;
+hs.push({key,n:npcDisplayName(key),qty:h.qty,value:h.qty*t.p,avgMC,change,bot:true});
+}
+for(const p of S.pos.filter(x=>x.open&&x.kind==='token'&&x.id===t.id&&x.qty>1e-12)){
+const avgMC=Number(p.entryMC)>0?Number(p.entryMC):(Number(p.invested)>0?Number(p.invested)/p.qty*supply:t.mc);
+const change=avgMC>0?(t.mc/avgMC-1)*100:0;
+hs.push({key:S.user.username,n:S.user.username,qty:p.qty,value:p.qty*t.p,avgMC,change,me:true});
+}
+hs.sort((a,b)=>b.value-a.value);
+const visible=UI.tHold?hs.filter(h=>h.me||S.follows.includes(h.key)):hs;
+return `<div class="holder-tools"><div class="tg"><button class="sw ${UI.tHold?'on':''}" style="width:42px;height:24px" data-act="tHold"></button>Following</div><span class="holder-count">${visible.length.toLocaleString('en-US')} holders</span></div>`+(visible.length?`<div class="list holder-list">${visible.map(h=>`<div class="row holder-row" data-act="trader" data-h="${esc(h.key)}">${tAv(h.n,42)}<div class="mid"><div class="nm">${esc(h.n)}${h.me?'<span class="pill">You</span>':h.bot?'<span class="pill">NPC</span>':''}</div><div class="holder-entry">Avg. entry: ${abbr(h.avgMC)} MC</div></div><div class="rt holder-metrics"><div class="holder-value">$ ${abbr(h.value)}</div><div class="holder-change ${h.change>=0?'up':'dn'}">${h.change>=0?'+':''}${h.change.toFixed(2)}%</div></div></div>`).join('')}</div>`:emptyBox(UI.tHold?'No holders you follow.':'No holders yet.'));
 }
 function feedTab(t){const ps=[...thesis(t.id).map((x,i)=>({me:1,n:S.user.username,pnl:null,txt:x.txt,date:x.lbl||dt(x.ts),mc:x.mc,likes:x.likes,type:'Thesis'})),...tokPosts(t)];const list=UI.tThes?ps.filter(p=>p.type==='Thesis'):ps;
 return `<div style="padding:8px 16px"><div class="tg"><span>Thesis only</span><button class="sw ${UI.tThes?'on':''}" style="width:42px;height:24px" data-act="tThes"></button></div></div>`+(list.length?'':emptyBox('No thesis posted yet.'))+list.map(p=>`<div class="fi" style="align-items:flex-start">${tAv(p.n,34)}<div class="b"><div class="top">${esc(p.n)}${chipT(p.type)}<span class="ago">${p.date} at $${abbr(p.mc)} MC</span></div>${p.pnl!=null?`<div class="ln" style="margin-bottom:6px">${ico(t,22)}<b class="${p.pnl<0?'dn':'up'}">${sgn(p.pnl)}</b><span class="${p.pc<0?'dn':'up'}" style="font-size:12px">(${pct(p.pc)})</span></div>`:''}<div style="font-size:14px">${esc(p.txt)}</div><div class="tg" style="margin-top:6px">${I('heart',16)} ${p.likes}</div></div></div>`).join('')}
