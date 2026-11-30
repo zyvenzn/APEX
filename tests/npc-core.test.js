@@ -12,3 +12,5 @@ test('invalid archetypes, prices and quantities are rejected',()=>{const m=new N
 test('shrinking and regrowing population reactivates saved NPCs before creating new identities',()=>{const m=new NPCManager({maxPopulation:3});m.setPopulation(3);const ids=m.list().map(n=>n.id);m.setPopulation(1);m.setPopulation(3);assert.deepEqual(m.list().map(n=>n.id),ids);});
 
 test('creates the 20,000 NPC target without an artificial 500-NPC ceiling',()=>{const m=new NPCManager({maxPopulation:20000});assert.equal(m.setPopulation(20000),20000);assert.equal(m.list().length,20000);});
+
+test('perpetual margin is reserved and released into cash with realized PnL',()=>{const m=new NPCManager(),n=m.create('pro_trader');m.reserve(n.id,100,'PERP:BTC');assert.equal(n.cashBalance,9900);assert.equal(n.reservedBalance,100);m.release(n.id,100,120,'PERP:BTC');assert.equal(n.cashBalance,10020);assert.equal(n.reservedBalance,0);assert.equal(n.realizedPnL,20)});
