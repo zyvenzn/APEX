@@ -91,6 +91,27 @@ const KEY = 'apex-demo-v1';
     assert.ok(regenerated.first >= regenerated.created, 'regenerated history predates token creation');
     near(regenerated.last, regenerated.price, 1e-10);
   });
+  await test('deterministic trading math is isolated and validates its inputs', async () => {
+    const result = await ev(() => {
+      const core = __apex.core, market = { p: 100, p0: 100, mc0: 100000 };
+      return {
+        buy: core.quoteSpotBuy(market, 100, 0.005),
+        sell: core.quoteSpotSell(market, 1, 0.005),
+        tokenValue: core.positionValue({ kind: 'token', qty: 2 }, { p: 50 }),
+        perpValue: core.positionValue({ kind: 'perp', side: 'long', margin: 10, lev: 5, entry: 100 }, { p: 110 }),
+        liquidation: core.liquidationPrice(100, 5, 'long', 40),
+        invalidQuote: core.quoteSpotBuy(market, NaN, 0.005),
+        invalidLiquidation: core.liquidationPrice(100, 5, 'invalid', 40)
+      };
+    });
+    assert.ok(result.buy && result.buy.qty > 0 && result.buy.fee > 0);
+    assert.ok(result.sell && result.sell.out > 0 && result.sell.fee > 0);
+    near(result.tokenValue, 100, 1e-12);
+    near(result.perpValue, 15, 1e-12);
+    assert.ok(Number.isFinite(result.liquidation) && result.liquidation > 0);
+    assert.strictEqual(result.invalidQuote, null);
+    assert.ok(Number.isNaN(result.invalidLiquidation));
+  });
   await test('core trading engine rejects invalid commands without mutating account state', async () => {
     const result = await ev(() => {
       const before = { tokens: __apex.S.cash.tokens, perps: __apex.S.cash.perps, positions: __apex.S.pos.length, activity: __apex.S.act.length };
