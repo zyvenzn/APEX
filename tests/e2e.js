@@ -240,6 +240,68 @@ const KEY = 'apex-demo-v1';
     assert.strictEqual(await page.locator('#main .fi .av img').first().getAttribute('src'), pfp);
     assert.strictEqual(await page.locator('#main .fi .av:not(:has(img))').count(), 0);
   });
+  await test('profitable sale gains followers and shows on profile', async () => {
+    await deposit('100'); await go('token/SOL'); await act('qtBuy', { v: '100' });
+    await ev(() => { __apex.DB.SOL.p *= 3; }); await act('qtSell', { v: '100' });
+    const r = await ev(() => ({ f: __apex.S.followers, n: __apex.S.notifs[0].t }));
+    assert.ok(r.f >= 20 && r.f <= 40, 'followers ' + r.f); assert.ok(/started following you/.test(r.n), r.n);
+    await go('profile'); assert.ok((await page.textContent('#main')).includes(r.f + ' Followers'));
+  });
+  await test('follower gains are linear, have a minimum and a daily cap', async () => {
+    const r = await ev(() => {
+      const { folOnRealized, folCap } = __apex.fol, S = __apex.S, out = {};
+      S.followers = 1; S.folFrac = 0; out.one = folOnRealized(100, 100);
+      S.followers = 1; S.folFrac = 0; out.split = [1, 2, 3, 4].reduce(a => a + folOnRealized(25, 25), 0);
+      S.followers = 1; S.folFrac = 0; out.tiny = folOnRealized(4, 4);
+      S.followers = 1000; S.folFrac = 0; S.folDay.n = folCap() - 5; out.cap = folOnRealized(100000, 1000);
+      S.folDay.n = 0; S.followers = 1000; S.folFrac = 0; out.loss = folOnRealized(-500, 600); out.after = S.followers;
+      S.followers = 0; S.folFrac = 0; out.zero = folOnRealized(-500, 600); out.floor = S.followers;
+      return out;
+    });
+    assert.strictEqual(r.one, 10); assert.strictEqual(r.split, 10); assert.strictEqual(r.tiny, 0);
+    assert.strictEqual(r.cap, 5); assert.strictEqual(r.loss, -10); assert.strictEqual(r.after, 990);
+    assert.strictEqual(r.floor, 0);
+  });
+  await test('leaderboard rank earns followers over time', async () => {
+    const r = await ev(() => {
+      const S = __apex.S; S.cash.tokens = 5e6; const now = Date.now(); S.folLbTs = now - 6e4; S.followers = 1; S.folFrac = 0;
+      const g = __apex.fol.folLbTick(now); S.folLbTs = now - 864e5; const g2 = __apex.fol.folLbTick(now);
+      S.cash.tokens = 0; S.folLbTs = now - 6e4; const g3 = __apex.fol.folLbTick(now); return { g, g2, g3 };
+    });
+    assert.strictEqual(r.g, 10); assert.strictEqual(r.g2, 50); assert.strictEqual(r.g3, 0);
+  });
+  await test('thesis that does 2x gains followers, a failed one loses some', async () => {
+    const r = await ev(() => {
+      const S = __apex.S, DB = __apex.DB, now = Date.now(); S.followers = 100; S.folFrac = 0;
+      S.thesis.BILLI = [{ txt: 'up', ts: now - 1e6, mc: DB.BILLI.mc / 2.5, likes: 0, views: 100, liked: false }];
+      const g = __apex.fol.folThesisTick(now), again = __apex.fol.folThesisTick(now), up = !!S.thesis.BILLI[0].up;
+      S.thesis.BILLI = [{ txt: 'down', ts: now - 1e6, mc: DB.BILLI.mc * 3, likes: 0, views: 300, liked: false }];
+      const d = __apex.fol.folThesisTick(now);
+      return { g, again, up, d };
+    });
+    assert.strictEqual(r.g, 10); assert.strictEqual(r.again, 0); assert.ok(r.up); assert.strictEqual(r.d, -2);
+  });
+  await test('thesis from a 5K account triggers copy trades once per hour', async () => {
+    const r = await ev(() => {
+      const S = __apex.S, { folCallout } = __apex.fol, C = __apex.npc.CROWD; C.length = 0;
+      S.followers = 4000; const a = folCallout('BILLI');
+      S.followers = 30000; const b = folCallout('BILLI'), c = folCallout('BILLI'), by = C.every(x => x.by === S.user.username && x.id === 'BILLI');
+      C.forEach(x => x.at = 0); const its = __apex.npc.step().filter(x => x.note === 'Copying ' + S.user.username);
+      return { a, b, c, by, copies: its.length, left: C.filter(x => x.by === S.user.username).length };
+    });
+    assert.strictEqual(r.a, 0); assert.strictEqual(r.b, 3); assert.strictEqual(r.c, 0); assert.ok(r.by);
+    assert.ok(r.copies >= 1, 'no copy trades'); assert.strictEqual(r.left, 0);
+  });
+  await test('follower state survives reload and bad saved values', async () => {
+    await ev(() => { __apex.S.followers = 1234; __apex.S.folFrac = .5; });
+    await ev(k => { const s = JSON.parse(localStorage.getItem(k) || '{}'); localStorage.setItem(k, JSON.stringify({ ...s, ...__apex.S })); }, KEY);
+    await page.reload(); await wait(300);
+    assert.strictEqual(await ev(() => __apex.S.followers), 1234);
+    await ev(k => { const s = JSON.parse(localStorage.getItem(k)); s.followers = 'x'; s.fans = null; s.folDay = 5; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+    await page.reload(); await wait(300);
+    const r = await ev(() => ({ f: __apex.S.followers, fans: Array.isArray(__apex.S.fans), d: typeof __apex.S.folDay.n }));
+    assert.deepStrictEqual(r, { f: 1, fans: true, d: 'number' });
+  });
   await test('delete account resets prices and state', async () => {
     await deposit('10'); await ev(() => { __apex.DB.SOL.p *= 3; }); await wait(1700);
     await act('doDelete'); await wait(600);
