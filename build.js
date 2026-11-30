@@ -10,4 +10,8 @@ const swap = (re, body, name) => {
 swap(/(<style>)([\s\S]*?)(<\/style>)/, read('src/style.css'), 'style');
 swap(/(<script>)(\(\(\)=>\{[\s\S]*?)(<\/script>)/, read('src/app.js'), 'app script');
 fs.writeFileSync(p('index.html'), html);
-console.log('index.html updated');
+
+// Vercel project output is configured as "public"; mirror the built static entry there.
+fs.mkdirSync(p('public'), { recursive: true });
+fs.copyFileSync(p('index.html'), p('public/index.html'));
+console.log('index.html and public/index.html updated');
