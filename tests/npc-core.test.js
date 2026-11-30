@@ -8,3 +8,5 @@ test('selling more than held is rejected',()=>{const m=new NPCManager(),n=m.crea
 test('mark to market calculates equity and unrealized PnL',()=>{const m=new NPCManager(),n=m.create('pro_trader');m.buy(n.id,'TOKEN',10,10);const v=m.markToMarket(n.id,{TOKEN:12});assert.ok(v.unrealizedPnL>0);assert.equal(v.equity,n.cashBalance+120)});
 test('export and restore preserves economy state',()=>{const m=new NPCManager(),n=m.create('whale');m.buy(n.id,'BTC',1,100);const restored=new NPCManager().importState(m.exportState());assert.deepEqual(restored.exportState(),m.exportState())});
 test('invalid archetypes, prices and quantities are rejected',()=>{const m=new NPCManager();assert.throws(()=>m.create('unknown'));const n=m.create('degen');assert.throws(()=>m.buy(n.id,'X',1,0));assert.throws(()=>m.buy(n.id,'X',-1,2))});
+
+test('shrinking and regrowing population reactivates saved NPCs before creating new identities',()=>{const m=new NPCManager({maxPopulation:3});m.setPopulation(3);const ids=m.list().map(n=>n.id);m.setPopulation(1);m.setPopulation(3);assert.deepEqual(m.list().map(n=>n.id),ids);});
