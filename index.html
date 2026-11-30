@@ -918,7 +918,7 @@ let startX=0,startPan=0,moved=false;
 chart.addEventListener('pointerdown',e=>{startX=e.clientX;startPan=UI.chartPan||0;moved=false;chart.setPointerCapture?.(e.pointerId)});
 chart.addEventListener('pointerup',e=>{const dx=e.clientX-startX;if(Math.abs(dx)>8){const t=DB[curTok()],tf=UI.tf||(t?.dead?'ALL':'LIVE'),count=candles(t,tf).length,vis=Math.max(5,Math.ceil(count/(UI.chartZoom||1)));UI.chartPan=Math.max(0,Math.min(count-vis,startPan+Math.round(dx/chart.clientWidth*vis)));moved=true;render(true)}});
 chart.addEventListener('wheel',e=>{e.preventDefault();const old=UI.chartZoom||1;UI.chartZoom=Math.max(1,Math.min(4,old*(e.deltaY<0?1.15:.87)));const t=DB[curTok()],tf=UI.tf||(t?.dead?'ALL':'LIVE'),count=candles(t,tf).length;UI.chartPan=Math.min(UI.chartPan||0,Math.max(0,count-Math.ceil(count/UI.chartZoom)));render(true)},{passive:false});
-}});
+}}
 if(sq){sq.addEventListener('input',()=>{UI.sq=sq.value;$('#sres').innerHTML=searchResults()});}
 const pq=$('#pq');if(pq)pq.addEventListener('input',()=>{UI.pQ=pq.value;render(true);const n=$('#pq');n.focus();n.setSelectionRange(n.value.length,n.value.length)});
 if(p==='settings'&&r[0]==='profile'){const f=()=>{const u=S.user;const d=$('#e_username').value.replace(/^@/,'')!==u.username||$('#e_name').value!==u.name||$('#e_bio').value!==u.bio;$('#saveP').disabled=!d;$('#saveP').style.background=d?'var(--acc)':'#171724';$('#bc').textContent=$('#e_bio').value.length+' / 160'};['e_username','e_name','e_bio'].forEach(i=>$('#'+i).addEventListener('input',f));
