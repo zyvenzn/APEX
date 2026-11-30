@@ -10,6 +10,6 @@ class NPCScheduler{
  exportState(){return{cursor:this.cursor,totalActions:this.totalActions,lastTickAt:this.lastTickAt,randomState:this.random.state}}
  importState(s){if(!s||!Number.isInteger(s.cursor)||!Number.isInteger(s.randomState))throw new TypeError('Invalid scheduler state');this.cursor=s.cursor;this.totalActions=Number(s.totalActions)||0;this.lastTickAt=Number(s.lastTickAt)||0;this.random.state=s.randomState>>>0;return this}
 }
-function requireCore(){return root.APEXNPCCore||{ARCHETYPES:{pro_trader:{decisionIntervalMs:30000},whale:{decisionIntervalMs:120000},degen:{decisionIntervalMs:8000},fomo_retail:{decisionIntervalMs:15000},dip_trader:{decisionIntervalMs:45000},copy_trader:{decisionIntervalMs:20000}}}}
+function requireCore(){const api=typeof globalThis!=='undefined'?globalThis.APEXNPCCore:null;return api||{ARCHETYPES:{pro_trader:{decisionIntervalMs:30000},whale:{decisionIntervalMs:120000},degen:{decisionIntervalMs:8000},fomo_retail:{decisionIntervalMs:15000},dip_trader:{decisionIntervalMs:45000},copy_trader:{decisionIntervalMs:20000}}}}
 return{NPCScheduler,SeededRandom};
 });
