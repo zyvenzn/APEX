@@ -695,5 +695,5 @@ if(!location.hash)history.replaceState(null,'','#/home');
 if(!S.loggedIn)showLogin();
 render();
 setInterval(tick,1500);setInterval(feedTick,3200);setInterval(notifTick,45000);
-window.__apex={S,DB,UI,go,ACT,npc:{AR,ARCH,step:npcStep,FEED}};
+window.__apex={S,DB,UI,go,ACT,npc:{AR,ARCH,step:npcStep,FEED,core:window.APEXNPCCore||null,storage:window.APEXNPCStorage||null}};
 })();
