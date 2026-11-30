@@ -20,7 +20,7 @@ jobs:
       - name: Build HTML from source
         run: npm run build
       - name: Verify generated HTML is committed
-        run: git diff --exit-code -- index.html
+        run: git diff --exit-code -- index.html public/index.html
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run browser regression tests
