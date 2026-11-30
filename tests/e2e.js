@@ -91,6 +91,23 @@ const KEY = 'apex-demo-v1';
     assert.ok(regenerated.first >= regenerated.created, 'regenerated history predates token creation');
     near(regenerated.last, regenerated.price, 1e-10);
   });
+  await test('core trading engine rejects invalid commands without mutating account state', async () => {
+    const result = await ev(() => {
+      const before = { tokens: __apex.S.cash.tokens, perps: __apex.S.cash.perps, positions: __apex.S.pos.length, activity: __apex.S.act.length };
+      const errors = [
+        __apex.engine.buyToken('UNKNOWN', 10),
+        __apex.engine.buyToken('BTC', NaN),
+        __apex.engine.sellToken('BTC', 1.5),
+        __apex.engine.openPerp('p:BTC', 'sideways', 5, 10),
+        __apex.engine.openPerp('p:BTC', 'long', 999, 10),
+        __apex.engine.openPerp('BTC', 'long', 5, 10)
+      ];
+      __apex.engine.closePos('missing-position', 'Closed');
+      return { before, after: { tokens: __apex.S.cash.tokens, perps: __apex.S.cash.perps, positions: __apex.S.pos.length, activity: __apex.S.act.length }, errors };
+    });
+    assert.ok(result.errors.every(x => typeof x === 'string' && x.length), 'invalid command was not rejected');
+    assert.deepStrictEqual(result.after, result.before, 'invalid command mutated account state');
+  });
   await test('every market has a sane chart on every timeframe', async () => {
     const rows = await ev(() => {
       const out = [];
