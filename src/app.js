@@ -59,7 +59,7 @@ return `<span class="av" style="width:${s}px;height:${s}px;background:${hue(n)};
 const TR={};TN.forEach(n=>{const r=rng(hash(n));TR[n]={name:n,followers:Math.floor(200+r()*r()*90000),pnl:Math.floor(r()*60000)+500,win:Math.floor(40+r()*35)}});
 /* ---------- state ---------- */
 const KEY='apex-demo-v1';
-const folN=n=>(TR[n]?TR[n].followers:trData(n).followers)+(S.follows.includes(n)?1:0);
+const folN=n=>S&&n===S.user.username?S.followers:(TR[n]?TR[n].followers:trData(n).followers)+(S.follows.includes(n)?1:0);
 const seed=()=>({loggedIn:true,user:{username:'Zyvengm',name:'Zyvengm',bio:'new trader',email:'demo@example.com',x:'Zyvengm',referrer:'dryflip',avatar:null,banner:null},cash:{tokens:0,perps:0},base24:.13,
 pos:[{uid:'s1',kind:'token',id:'peldier',qty:86200,invested:8.87,entryMC:95700,open:true,ts:Date.now()-2.5e9},{uid:'s2',kind:'token',id:'EvilGPT',qty:45300,invested:.1007,entryMC:2100,open:true,ts:Date.now()-2.5e9}],
 closed:[['SOL',-.00,-.01,'7 Nov, 01:40'],['COGE',-.54,-26.33,'6 Nov, 05:13'],['CARDIFIER',.05,2.2,'6 Nov, 05:06'],['Bubbles',-.71,-14.57,'6 Nov, 04:58'],['SOL',-.00,-.12,'29 Okt, 23:02'],['cat3',1.21,15.01,'29 Okt, 15:17'],['OTC',2.97,55.07,'29 Okt, 14:56']].map((r,i)=>({uid:'c'+i,id:r[0],kind:'token',pnl:r[1],pct:r[2],lbl:r[3]})),
@@ -102,9 +102,9 @@ const buzz=()=>{if(S.st.haptics&&navigator.vibrate)try{navigator.vibrate(8)}catc
 function toast(m,err){const e=document.createElement('div');e.className='toast'+(err?' err':'');e.textContent=m;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
 function logFeed(item){FEED.unshift({...item,tr:S.user.username,ts:Date.now(),me:1});if(FEED.length>80)FEED.pop()}
 function buyToken(id,amt){const t=DB[id];if(!(amt>0&&isFinite(amt)))return 'Enter a valid amount.';if(amt>S.cash.tokens+1e-9)return 'Not enough cash. Deposit first.';if(t.dead)return 'Buying is disabled: token rugged.';const k=quoteBuy(t,amt);if(k.impact>maxSlip())return `Price impact ${(k.impact*100).toFixed(1)}% is above your slippage limit.`;S.cash.tokens-=amt;const mcAt=t.mc*k.px/t.p;let p=S.pos.find(x=>x.open&&x.kind==='token'&&x.id===id);if(p){p.entryMC=((p.entryMC||mcAt)*p.invested+mcAt*amt)/(p.invested+amt);p.qty+=k.qty;p.invested+=amt}else S.pos.push({uid:uid(),kind:'token',id,qty:k.qty,invested:amt,entryMC:mcAt,open:true,ts:Date.now()});S.act.unshift({type:'Buy',id,amt,qty:k.qty,at:mcAt,ak:'mc',ts:Date.now()});logFeed({type:'Buy',id,amt,at:mcAt,ak:'mc'});noteTx(id,true,amt);movePrice(t,k.move);save();return ''}
-function sellToken(id,frac){const t=DB[id];const p=S.pos.find(x=>x.open&&x.kind==='token'&&x.id===id);if(!p)return 'No position.';const q=p.qty*frac,k=quoteSell(t,q);if(k.impact>maxSlip())return `Price impact ${(k.impact*100).toFixed(1)}% is above your slippage limit.`;const v=k.out,c=p.invested*frac,mcAt=t.mc;S.cash.tokens+=v;S.act.unshift({type:'Sell',id,amt:v,qty:q,at:mcAt,ak:'mc',ts:Date.now()});logFeed({type:frac>=.999?'Sell':'Reduced',id,amt:v,at:mcAt,ak:'mc'});noteTx(id,false,v);p.qty-=q;p.invested-=c;p.real=(p.real||0)+(v-c);p.sold=(p.sold||0)+c;if(frac>=.999){p.open=false;S.closed.unshift({uid:uid(),id,kind:'token',pnl:p.real,pct:p.real/(p.sold||1)*100,ts:Date.now()})}movePrice(t,k.move);save();return ''}
+function sellToken(id,frac){const t=DB[id];const p=S.pos.find(x=>x.open&&x.kind==='token'&&x.id===id);if(!p)return 'No position.';const q=p.qty*frac,k=quoteSell(t,q);if(k.impact>maxSlip())return `Price impact ${(k.impact*100).toFixed(1)}% is above your slippage limit.`;const v=k.out,c=p.invested*frac,mcAt=t.mc;S.cash.tokens+=v;S.act.unshift({type:'Sell',id,amt:v,qty:q,at:mcAt,ak:'mc',ts:Date.now()});logFeed({type:frac>=.999?'Sell':'Reduced',id,amt:v,at:mcAt,ak:'mc'});noteTx(id,false,v);p.qty-=q;p.invested-=c;p.real=(p.real||0)+(v-c);p.sold=(p.sold||0)+c;folOnRealized(v-c,c);if(frac>=.999){p.open=false;S.closed.unshift({uid:uid(),id,kind:'token',pnl:p.real,pct:p.real/(p.sold||1)*100,ts:Date.now()})}movePrice(t,k.move);save();return ''}
 function openPerp(id,side,lev,margin){const t=DB[id];if(!(margin>0&&isFinite(margin)))return 'Enter margin.';const fee=margin*lev*PERP_FEE;if(margin+fee>S.cash.perps+1e-9)return 'Not enough perps cash. Use Transfer cash or Deposit.';S.cash.perps-=margin+fee;S.pos.push({uid:uid(),kind:'perp',id,side,lev,margin,fee,entry:t.p,open:true,ts:Date.now()});S.act.unshift({type:'Opened',id,amt:margin*lev,at:t.p,ak:'px',lev,side,ts:Date.now()});logFeed({type:'Opened',id,amt:margin*lev,at:t.p,ak:'px',lev,side});save();return ''}
-function closePos(uidv,why){const p=S.pos.find(x=>x.uid===uidv&&x.open);if(!p)return;const t=DB[p.id],perp=p.kind==='perp',liq=why==='Liquidated';const v=liq?0:perp?Math.max(0,val(p)-p.margin*p.lev*(t.p/p.entry)*PERP_FEE):val(p),c=cost(p);S.cash[perp?'perps':'tokens']+=v;p.open=false;const pnl=v-c-(p.fee||0),type=liq?'Liquidated':'Closed';S.closed.unshift({uid:uid(),id:p.id,kind:p.kind,side:p.side,lev:p.lev,pnl,pct:pnl/c*100,ts:Date.now()});S.act.unshift({type,id:p.id,amt:v,at:perp?t.p:t.mc,ak:perp?'px':'mc',lev:p.lev,side:p.side,ts:Date.now()});logFeed({type,id:p.id,amt:v,at:t.p,ak:'px',lev:p.lev,side:p.side,pnl,pct:pnl/c*100});save()}
+function closePos(uidv,why){const p=S.pos.find(x=>x.uid===uidv&&x.open);if(!p)return;const t=DB[p.id],perp=p.kind==='perp',liq=why==='Liquidated';const v=liq?0:perp?Math.max(0,val(p)-p.margin*p.lev*(t.p/p.entry)*PERP_FEE):val(p),c=cost(p);S.cash[perp?'perps':'tokens']+=v;p.open=false;const pnl=v-c-(p.fee||0),type=liq?'Liquidated':'Closed';S.closed.unshift({uid:uid(),id:p.id,kind:p.kind,side:p.side,lev:p.lev,pnl,pct:pnl/c*100,ts:Date.now()});folOnRealized(pnl,c);S.act.unshift({type,id:p.id,amt:v,at:perp?t.p:t.mc,ak:perp?'px':'mc',lev:p.lev,side:p.side,ts:Date.now()});logFeed({type,id:p.id,amt:v,at:t.p,ak:'px',lev:p.lev,side:p.side,pnl,pct:pnl/c*100});save()}
 /* ---------- i18n ---------- */
 const TX={en:{home:'Home',search:'Search',feed:'Feed',lb:'Leaderboard',profile:'Profile',settings:'Settings',acct:'Profile and Account',appear:'Appearance and Haptics',lang:'Language',notif:'Notifications',sec:'Security',dep:'Deposit and Withdraw',legal:'Legal and Privacy',tax:'Taxes',help:'Help and Support',logout:'Logout',deposit:'Deposit'},de:{home:'Start',search:'Suche',feed:'Feed',lb:'Rangliste',profile:'Profil',settings:'Einstellungen',acct:'Profil und Konto',appear:'Darstellung und Haptik',lang:'Sprache',notif:'Benachrichtigungen',sec:'Sicherheit',dep:'Einzahlen und Auszahlen',legal:'Recht und Datenschutz',tax:'Steuern',help:'Hilfe und Support',logout:'Abmelden',deposit:'Einzahlen'},es:{home:'Inicio',search:'Buscar',feed:'Feed',lb:'Clasificación',profile:'Perfil',settings:'Ajustes',acct:'Perfil y cuenta',appear:'Apariencia y háptica',lang:'Idioma',notif:'Notificaciones',sec:'Seguridad',dep:'Depositar y retirar',legal:'Legal y privacidad',tax:'Impuestos',help:'Ayuda y soporte',logout:'Cerrar sesión',deposit:'Depositar'},fr:{home:'Accueil',search:'Recherche',feed:'Fil',lb:'Classement',profile:'Profil',settings:'Réglages',acct:'Profil et compte',appear:'Apparence et haptique',lang:'Langue',notif:'Notifications',sec:'Sécurité',dep:'Dépôt et retrait',legal:'Légal et confidentialité',tax:'Impôts',help:'Aide et support',logout:'Déconnexion',deposit:'Déposer'},zh:{home:'首页',search:'搜索',feed:'动态',lb:'排行榜',profile:'我的',settings:'设置',acct:'个人资料与账户',appear:'外观与触感',lang:'语言',notif:'通知',sec:'安全',dep:'充值与提现',legal:'法律与隐私',tax:'税务',help:'帮助与支持',logout:'退出登录',deposit:'充值'},ja:{home:'ホーム',search:'検索',feed:'フィード',lb:'ランキング',profile:'プロフィール',settings:'設定',acct:'プロフィールとアカウント',appear:'外観と触覚',lang:'言語',notif:'通知',sec:'セキュリティ',dep:'入金と出金',legal:'法務とプライバシー',tax:'税金',help:'ヘルプとサポート',logout:'ログアウト',deposit:'入金'},pt:{home:'Início',search:'Buscar',feed:'Feed',lb:'Ranking',profile:'Perfil',settings:'Configurações',acct:'Perfil e conta',appear:'Aparência e háptico',lang:'Idioma',notif:'Notificações',sec:'Segurança',dep:'Depositar e sacar',legal:'Jurídico e privacidade',tax:'Impostos',help:'Ajuda e suporte',logout:'Sair',deposit:'Depositar'}};
 const LANGS=[['system','System','Uses your device language (English)'],['en','English'],['de','Deutsch'],['es','Español'],['fr','Français'],['zh','中文'],['ja','日本語'],['pt','Português (Brasil)']];
@@ -214,7 +214,7 @@ const posBody=UI.pState==='open'?(vis.length?vis.map(posRow).join(''):`<div clas
 const u=S.user;
 return `<div class="page"><div class="ban" style="background-image:url(${u.banner||IMG.BANNER})"><div class="ac"><button class="ibtn" data-act="shareProfile">${I('share',19)}</button><button class="ibtn" data-act="xferHist">${I('hist',19)}</button><button class="ibtn" data-go="settings">${I('sl',19)}</button></div></div>
 <div class="prow"><button class="pav" data-go="settings/profile"><img src="${u.avatar||IMG.AVATAR}" alt=""></button><button class="btn pri sm" style="margin-top:8px;display:flex;gap:6px;align-items:center" data-go="rewards">${I('gift',15)} Rewards</button></div>
-<div style="padding:10px 16px 0"><div style="font-size:20px;font-weight:800">${esc(u.name)}</div><div class="mut" style="font-size:13px">@${esc(u.username)}</div><div style="margin-top:12px;font-weight:600;font-size:14px">${esc(u.bio)}</div><div class="stats2" style="padding:8px 0 0"><span><b style="color:#fff">${S.follows.length}</b> Following</span><span><b style="color:#fff">${S.followers}</b> Follower${S.followers>1?'s':''}</span></div></div>
+<div style="padding:10px 16px 0"><div style="font-size:20px;font-weight:800">${esc(u.name)}</div><div class="mut" style="font-size:13px">@${esc(u.username)}</div><div style="margin-top:12px;font-weight:600;font-size:14px">${esc(u.bio)}</div><div class="stats2" style="padding:8px 0 0"><span><b style="color:#fff">${S.follows.length}</b> Following</span><span><b style="color:#fff">${nf(S.followers,0)}</b> Follower${S.followers===1?'':'s'}</span></div></div>
 <div class="stats2"><span>${I('clock',13)} 5m avg. hold</span><span>${I('swap',13)} ${S.closed.length+openPos().length} trades</span><span>${I('doc',13)} Joined Oct 2026</span></div>
 <div style="display:flex;justify-content:space-between;padding:22px 16px 0"><div><div class="big" data-total>${money(total())}</div><div class="d24 ${up?'up':'dn'}" data-d24r>${sgn(s.delta)} <span class="mut">${R}</span></div></div><div class="sw2" style="align-self:flex-start">${['24h','7d','30d','All'].map(r=>`<button class="${R===r?'on':''}" data-act="pRange" data-v="${r}">${r}</button>`).join('')}</div></div>
 <div class="chart" id="pchart">${chartSvg(s.a,up)}</div>
@@ -427,7 +427,7 @@ exportKeys(){sheet(`<h3>Export keys</h3><div class="sd">This is a prototype. No 
 saveProfile(){const u=S.user;const un=$('#e_username').value.trim().replace(/^@/,'');if(!/^[A-Za-z0-9_]{3,20}$/.test(un)){toast('Username: 3-20 letters, numbers or _',1);return}u.username=un;u.name=$('#e_name').value.trim()||un;u.bio=$('#e_bio').value.trim();save();toast('Profile saved');$('#saveP').disabled=true},
 legalDoc(el){sheet(`<h3>${esc(el.dataset.v)}</h3><div class="sd" style="text-align:left;line-height:1.5">Placeholder text for a prototype. Replace this with your real ${esc(el.dataset.v.toLowerCase())} before launching. Markets, prices and balances in this demo are simulated.</div><button class="cta acc" data-act="closeSheet">Close</button>`)},
 deleteAcc(){sheet(`<h3>Delete account?</h3><div class="sd">This resets all demo data stored in this browser.</div><button class="cta sell" data-act="doDelete">Delete account</button><button class="btn block" style="background:#171724;margin-top:8px" data-act="closeSheet">Cancel</button>`)},
-doDelete(){wiping=true;clearTimeout(saveT);try{localStorage.removeItem(KEY);localStorage.removeItem(MKT)}catch(e){}closeSheet();location.hash='#/home';location.reload()},
+doDelete(){wiping=true;clearTimeout(saveT);try{localStorage.removeItem(KEY);localStorage.removeItem(MKT);localStorage.removeItem(BOTK)}catch(e){}closeSheet();location.hash='#/home';location.reload()},
 taxGo(){const m=$('#taxm').value.trim();if(!/^\S+@\S+\.\S+$/.test(m)){toast('Enter a valid email',1);return}S.taxEmail=m;save();toast('Tax account created (demo)')},
 faq(el){UI.openFaq=UI.openFaq===+el.dataset.v?-1:+el.dataset.v;render(true)},contact(){toast('Support: demo mode, no live agents.')},discord(){toast('Discord invite: demo mode.')},
 logout(){sheet(`<h3>Log out?</h3><div class="sd">You can sign back in to the demo any time.</div><button class="cta sell" data-act="doLogout">Log out</button><button class="btn block" style="background:#171724;margin-top:8px" data-act="closeSheet">Cancel</button>`)},
@@ -445,7 +445,7 @@ tSell(){openTrade(curTok(),'sell')},
 tBuy(){const id=curTok(),t=DB[id];if(!t||t.dead)return;const cash=t.kind==='perp'?S.cash.perps:S.cash.tokens;if(cash<1)depositSheet();else openTrade(id,'buy')},
 tInfo(){const t=DB[curTok()];sheet(`<h3>Warnings</h3><div class="sd">Automatic risk checks for ${esc(t.sym)}</div><div class="opr"><span class="g"><div class="t">Low liquidity</div><div class="d">Selling larger amounts may move the price a lot or fail.</div></span></div><div class="opr"><span class="g"><div class="t">Insider holdings</div><div class="d">A few wallets hold a large share of supply.</div></span></div><button class="cta acc" data-act="closeSheet">Got it</button>`)},
 thesisSheet(){const id=curTok(),t=DB[id];const held=S.pos.find(p=>p.open&&p.id===id);sheet(`<div style="display:flex;align-items:center;gap:10px">${tAv(S.user.username,32)}<b style="flex:1">${esc(S.user.username)}</b><span class="mut" style="display:flex;gap:8px;align-items:center">${I('pin',14)} Pin <button class="sw" id="pinsw" style="width:40px;height:22px" onclick="this.classList.toggle('on')"></button></span></div><div class="field" style="align-items:flex-start;margin-top:12px"><textarea id="thx" rows="7" maxlength="3000" placeholder="Add an update to your thesis"></textarea></div><div class="cardx" style="display:flex;align-items:center;gap:10px">${ico(t,36)}<div style="flex:1"><b>${esc(t.sym)}</b><div class="mut" style="font-size:12px">$${abbr(t.mc)} MC</div></div><div style="text-align:right"><b>${held?usd(val(held)):'—'}</b><div class="mut" style="font-size:12px">${held?abbr(held.qty)+' '+esc(t.sym):'no position'}</div></div></div><div class="rl" style="border:0"><span class="mut">${I('globe',15)} Visible to everyone</span><span class="mut" id="thc">0/3000</span><button class="btn pri sm" data-act="postThesis">Post</button></div>`)},
-postThesis(){const id=curTok(),v=$('#thx').value.trim();if(!v){toast('Write something first',1);return}(S.thesis[id]=S.thesis[id]||[]).unshift({txt:v,ts:Date.now(),mc:DB[id].mc,likes:0,views:0,liked:false});save();closeSheet();toast('Thesis posted');render(true)},
+postThesis(){const id=curTok(),v=$('#thx').value.trim();if(!v){toast('Write something first',1);return}(S.thesis[id]=S.thesis[id]||[]).unshift({txt:v,ts:Date.now(),mc:DB[id].mc,likes:0,views:0,liked:false});const cp=folCallout(id);save();closeSheet();toast(cp?`Thesis posted · ${cp} copy traders are watching`:'Thesis posted');render(true)},
 likeTh(el){const th=(S.thesis[el.dataset.id]||[])[+el.dataset.i];if(!th)return;th.liked=!th.liked;th.likes+=th.liked?1:-1;save();render(true)},
 shareTh(){toast('Thesis link copied')},srchX(){toast('Opens an external page in the full app (demo).')},
 copyAddr(el){if(navigator.clipboard)navigator.clipboard.writeText(el.dataset.v).then(()=>toast('Address copied'),()=>{});else toast(el.dataset.v)}
@@ -592,93 +592,169 @@ $$('[data-ago]').forEach(e=>e.textContent=ago(+e.dataset.ago));
 const pc=$('#pchart');if(pc&&/profile/.test(location.hash+(location.hash?'':'x'))){const s=series(UI.pRange);pc.innerHTML=chartSvg(s.a,s.delta>=0);const r=$('[data-d24r]');if(r){r.className='d24 '+(s.delta>=0?'up':'dn');r.innerHTML=`${sgn(s.delta)} <span class="mut">${UI.pRange}</span>`}}
 }
 let tickN=0;
-function tick(){tickN++;for(const t of ALL){if(t.dead)continue;const d=(Math.random()-.5)*2*t.vola;t.p=Math.max(t.p*(1+d),1e-12);if(t.kind==='token')t.mc=t.mc0*(t.p/t.p0);t.chg=(t.p/t.base-1)*100;t.h.push(t.p);if(t.h.length>90)t.h.shift()}
-checkPerps();recordEquity();saveMkt();
+function tick(){tickN++;for(const t of ALL){if(t.dead)continue;if(!isMeme(t)){const d=(Math.random()-.5)*2*t.vola;t.p=Math.max(t.p*(1+d),1e-12);if(t.kind==='token')t.mc=t.mc0*(t.p/t.p0);t.chg=(t.p/t.base-1)*100}t.h.push(t.p);if(t.h.length>90)t.h.shift()}
+checkPerps();recordEquity();saveMkt();saveBots();
 if(!document.hidden){updateDom();if(tickN%4===0){rail();checkLb()}}}
-/* ---------- NPC archetypes ---------- */
+/* ---------- NPC bot traders ----------
+ * Memecoin prices only move through trades (bots + anonymous holders), never a random walk.
+ * Each memecoin has a hidden quality: long-term (grows toward a cap) or trash (fades after its death MC).
+ * Bots differ in how well they read that quality, their size, and their entry/exit rules. */
 const ARCH={
-whale:{ic:'🐋',lbl:'Whale',n:4,rate:.4,bio:'Size is the edge. Majors and blue chips only.'},
-sniper:{ic:'🎯',lbl:'Sniper',n:8,rate:1,bio:'In early at low MC, out between $70K and $100K.'},
-fomo:{ic:'🔥',lbl:'FOMO',n:8,rate:1,bio:'Buys what is already green. Panic sells the dip.'},
-dev:{ic:'🛠️',lbl:'Dev',n:4,rate:.4,bio:'Building my own token. Holding, mostly.'},
-pro:{ic:'📈',lbl:'Pro',n:7,rate:.8,bio:'Sized risk, tight stops, patient exits.'},
-copy:{ic:'🪞',lbl:'Copy trader',n:7,rate:1,bio:'Mirroring the leaderboard. Not financial advice.'},
-degen:{ic:'🎰',lbl:'Degen',n:9,rate:1.4,bio:'Max leverage or nothing.'},
-small:{ic:'🐜',lbl:'Small cap',n:8,rate:1,bio:'Starting small, learning every trade.'},
-kol:{ic:'📣',lbl:'KOL',n:4,rate:.35,bio:'Calls, threads and alpha. NFA.'}};
+pro:{ic:'📈',lbl:'Pro',n:10,rate:.8,fol:[5000,150000],bio:'Patient entries, scaled exits, always keep a moon bag.'},
+degen:{ic:'🎰',lbl:'Degen',n:14,rate:1.5,fol:[10,100],bio:'Small bags, big dreams. Copying the leaderboard.'},
+sniper:{ic:'🎯',lbl:'Sniper',n:8,rate:1,fol:[300,3000],bio:'First in at the lowest MC, out at 5x.'},
+whale:{ic:'🐋',lbl:'Whale',n:4,rate:.25,fol:[2000,25000],bio:'Rarely trades. Long-term plays only.'},
+fomo:{ic:'🔥',lbl:'FOMO',n:12,rate:1,fol:[50,800],bio:'If it is pumping, I am in.'},
+dip:{ic:'🩹',lbl:'Dip buyer',n:6,rate:.6,fol:[100,2000],bio:'Buying dead charts and bringing them back.'},
+dev:{ic:'🛠️',lbl:'Dev',n:4,rate:.4,fol:[500,5000],bio:'Building my own token. Holding, mostly.'}};
 const AO={kv4rl:'whale',thinvalue:'whale',YetzerHaraTrap:'whale','0xForgivable':'whale',ColossalResurrection:'pro',leo:'pro'};
 const AR={};{const left=[];for(const k in ARCH)for(let i=0;i<ARCH[k].n;i++)left.push(k);
 for(const n in AO){AR[n]=AO[n];left.splice(left.indexOf(AO[n]),1)}
 TN.filter(n=>!AR[n]).sort((a,b)=>hash(a)-hash(b)).forEach((n,i)=>AR[n]=left[i%left.length])}
-const archOf=n=>AR[n]||'small';
-const archIc=n=>ARCH[archOf(n)]&&AR[n]?`<span title="${ARCH[archOf(n)].lbl}" style="font-size:12px">${ARCH[archOf(n)].ic}</span>`:'';
+const archOf=n=>AR[n]||'degen';
+for(const n of TN){const f=ARCH[archOf(n)].fol,r=rng(hash('fol'+n));TR[n].followers=Math.floor(f[0]+(f[1]-f[0])*r()*r())}
+const archIc=n=>AR[n]?`<span title="${ARCH[archOf(n)].lbl}" style="font-size:12px">${ARCH[archOf(n)].ic}</span>`:'';
 const archTag=n=>AR[n]?`<span class="pill">${ARCH[archOf(n)].ic} ${ARCH[archOf(n)].lbl}</span>`:'';
-const NH={},NP={},NC={},CROWD=[];
+/* hidden token quality */
+const MAJOR=new Set(LISTS.crypto);
+const isMeme=t=>!!t&&t.kind==='token'&&!MAJOR.has(t.id);
+const Q={};for(const t of ALL){if(!isMeme(t))continue;const r=rng(hash('q'+t.id)),long=r()<(t.vf?.8:.22),d=[60000,86000,127000][Math.floor(r()*3)]*(.9+r()*.2);
+Q[t.id]={long,deathMc:long?Infinity:t.mc0>d*.9?t.mc0*(1.2+r()*.8):d,cap:long?t.mc0*(4+r()*20):Infinity}}
+const ACC={pro:.88,whale:1,dip:.6,dev:1};
+const seesLong=(n,t)=>{const q=Q[t.id];if(!q)return false;return rng(hash(n+'|'+t.id))()<(ACC[archOf(n)]||.5)?q.long:!q.long};
+/* bot state, saved across reloads */
+const BOTK='apex-demo-bots-v1';
+const NH={},NP={},CROWD=[],BS={peak:{},st:{}};
+(()=>{let b;try{b=JSON.parse(localStorage.getItem(BOTK))}catch(e){}if(!b)return;
+if(b.h)for(const n in b.h)if(TR[n])NH[n]=Object.fromEntries(Object.entries(b.h[n]).filter(([id,h])=>DB[id]&&h&&h.qty>0&&isFinite(h.qty)));
+if(b.peak)BS.peak=b.peak;if(b.st)BS.st=b.st})();
+const saveBots=()=>{if(wiping)return;try{localStorage.setItem(BOTK,JSON.stringify({h:NH,peak:BS.peak,st:BS.st}))}catch(e){}};
+window.addEventListener('pagehide',saveBots);
 const nh=n=>NH[n]||(NH[n]={});
+const stat=n=>BS.st[n]||(BS.st[n]={real:0,w:0,l:0});
+const faded=t=>!!BS.peak[t.id];
 const mins=ts=>(Date.now()-ts)/6e4;
 const liveTok=()=>ALL.filter(t=>t.kind==='token'&&!t.dead);
+const memes=()=>ALL.filter(t=>isMeme(t)&&!t.dead);
 const nCount=n=>Object.keys(nh(n)).length;
-function nBuy(n,t,usd,note){if(t.p>t.p0*3)return null;usd=Math.min(usd,.07*depth(t));if(!(usd>=3))return null;const k=quoteBuy(t,usd),mcAt=t.mc*k.px/t.p,H=nh(n),h=H[t.id]||(H[t.id]={qty:0,cost:0,mc:0,p0:t.p,ts:Date.now()});
-h.mc=(h.mc*h.cost+mcAt*usd)/(h.cost+usd);h.p0=(h.p0*h.cost+t.p*usd)/(h.cost+usd);h.qty+=k.qty;h.cost+=usd;
+const ratio=(n,id)=>{const h=nh(n)[id];return h?DB[id].p/h.p0:1};
+const rise=(t,k=10)=>{const a=t.h,o=a[Math.max(0,a.length-1-k)];return o?t.p/o:1};
+const quiet=t=>{const a=LIVE_TX[t.id];return !a||!a.length||Date.now()-a[a.length-1].ts>12e4};
+const THX=['$S looks like the cleanest chart on the board. Starting a position here.','Team is shipping and the socials are real. $S is my long-term bag.','Accumulating $S slowly. This one has legs.','$S just reclaimed support. Adding here.','Volume on $S keeps climbing while MC stays low. Still early.'];
+const DGX=['$S to the moon 🚀','$S 100x easy, trust me','aping $S, NFA','$S is the next big one','last $S bag, wish me luck'];
+const say=(a,t)=>pick(a).replace(/\$S/g,'$'+t.sym);
+function nBuy(n,t,usd,note,cap=.08){if(!t||t.dead)return null;usd=Math.min(usd,cap*depth(t));if(!(usd>=2))return null;
+const k=quoteBuy(t,usd),mcAt=t.mc*k.px/t.p,H=nh(n),h=H[t.id]||(H[t.id]={qty:0,cost:0,mc:0,p0:k.px,ts:Date.now(),tp:0,adds:0,rp:0});
+h.mc=(h.mc*h.cost+mcAt*usd)/(h.cost+usd);h.p0=(h.p0*h.cost+k.px*usd)/(h.cost+usd);h.qty+=k.qty;h.cost+=usd;
 movePrice(t,k.move);noteTx(t.id,true,usd);return {tr:n,type:'Buy',id:t.id,amt:usd,at:mcAt,ak:'mc',note,ts:Date.now()}}
 function nSell(n,id,frac,note){const t=DB[id],H=nh(n),h=H[id];if(!t||!h)return null;let q=h.qty*Math.min(frac,1),k=quoteSell(t,q);
-if(k.impact>.1){q*=.1/k.impact;k=quoteSell(t,q)}
-const f=q/h.qty,mcAt=t.mc,full=f>=.97;h.qty-=q;h.cost*=1-f;if(full)delete H[id];
+if(k.impact>.15){q*=.15/k.impact;k=quoteSell(t,q)}
+const f=q/h.qty,c=h.cost*f,mcAt=t.mc,full=f>=.97,s=stat(n);h.qty-=q;h.cost-=c;h.rp=(h.rp||0)+k.out-c;s.real+=k.out-c;
+if(full){delete H[id];h.rp>=0?s.w++:s.l++}
 movePrice(t,k.move);noteTx(id,false,k.out);return {tr:n,type:full?'Sell':'Reduced',id,amt:k.out,at:mcAt,ak:'mc',note,ts:Date.now()}}
 const nPnl=p=>{const t=DB[p.id];return(t.p/p.entry-1)*(p.side==='long'?1:-1)*p.lev};
 function nPerp(n,t,margin,lev,side,note){if(NP[n]||!t||t.kind!=='perp')return null;lev=Math.min(lev,t.lev);NP[n]={id:t.id,side,lev,margin,entry:t.p,ts:Date.now()};
 return {tr:n,type:'Opened',id:t.id,amt:margin*lev,at:t.p,ak:'px',lev,side,note,ts:Date.now()}}
-function nPerpClose(n,note){const p=NP[n];if(!p)return null;const t=DB[p.id],liq=isLiq(p),v=liq?0:Math.max(0,p.margin*(1+nPnl(p))),pnl=v-p.margin;delete NP[n];
+function nPerpClose(n,note){const p=NP[n];if(!p)return null;const t=DB[p.id],liq=isLiq(p),v=liq?0:Math.max(0,p.margin*(1+nPnl(p))),pnl=v-p.margin;delete NP[n];stat(n).real+=pnl;
 return {tr:n,type:liq?'Liquidated':'Closed',id:p.id,amt:p.margin*p.lev,at:t.p,ak:'px',lev:p.lev,side:p.side,pnl,pct:pnl/p.margin*100,note,ts:Date.now()}}
-const LEAD=()=>[...new Set([...LBT.slice(0,6).map(x=>x[0]),...TN.slice().sort((a,b)=>TR[b].followers-TR[a].followers).slice(0,4)])].filter(l=>archOf(l)!=='copy');
+/* a callout from a pro with 5K+ followers makes copy traders follow within 5-60s */
+function callout(n,t){const f=TR[n].followers;if(f<5000)return;for(let i=0,k=Math.min(10,1+Math.floor(f/12000));i<k;i++)CROWD.push({at:Date.now()+rnd(5,60)*1e3,id:t.id,by:n})}
 const B={
-/* buys memecoins at low MC, sells between $70K and $100K MC */
-sniper(n){const H=nh(n);for(const id in H){const t=DB[id],h=H[id];if(t.mc>=70000+hash(n+id)%30001||(mins(h.ts)>8&&t.p<h.p0*.6)||mins(h.ts)>20)return nSell(n,id,1)}
-if(nCount(n)>=3||Math.random()<.2)return null;const c=liveTok().filter(t=>t.mc>5000&&t.mc<40000&&!H[t.id]);return c.length?nBuy(n,pick(c),rnd(60,400)):null},
-/* chases tokens that are already up, panic sells */
-fomo(n){const H=nh(n);for(const id in H){const t=DB[id],h=H[id],r=t.p/h.p0;if(r<.85||(r>1.25&&Math.random()<.5)||mins(h.ts)>6)return nSell(n,id,1)}
-if(nCount(n)>=2||Math.random()<.25)return null;const c=liveTok().filter(t=>!t.vf&&t.chg>25&&t.mc>=20000&&!H[t.id]).sort((a,b)=>b.chg-a.chg).slice(0,6);return c.length?nBuy(n,pick(c),rnd(150,1200)):null},
-/* high leverage perps and random memecoins, wide sizing */
-degen(n){if(NP[n]){const p=NP[n],r=nPnl(p);if(isLiq(p)||r>.3||r<-.35||mins(p.ts)>4)return nPerpClose(n)}
-const H=nh(n);for(const id in H)if(mins(H[id].ts)>1+hash(n)%4&&Math.random()<.4)return nSell(n,id,1);
-if(!NP[n]&&Math.random()<.45)return nPerp(n,pick(ALL.filter(x=>x.kind==='perp')),rnd(50,1500),pick([20,25,40,50]),Math.random()<.5?'long':'short');
-if(nCount(n)>=3)return null;const c=liveTok().filter(t=>!H[t.id]&&t.mc<5e7);return c.length?nBuy(n,pick(c),Math.exp(rnd(Math.log(30),Math.log(2500)))):null},
-/* very large size, majors only, small targets */
-whale(n){if(NP[n]){const p=NP[n],r=nPnl(p);if(isLiq(p)||r>.12||r<-.08||mins(p.ts)>10)return nPerpClose(n)}
-const H=nh(n);for(const id in H)if(mins(H[id].ts)>5+hash(n)%10||DB[id].p/H[id].p0>1.04)return nSell(n,id,1);
-if(!NP[n]&&Math.random()<.5){const l=ALL.filter(x=>x.kind==='perp'&&/^(BTC|ETH|ANT|HYPE)$/.test(x.sym));return nPerp(n,pick(l),rnd(15000,120000),pick([3,5,10]),Math.random()<.6?'long':'short')}
-const c=liveTok().filter(t=>t.mc0>=2e8&&!H[t.id]);return c.length&&nCount(n)<3?nBuy(n,pick(c),rnd(20000,250000)):null},
-/* moderate size, low leverage, tight stops */
+/* reads quality well, buys in tranches, sells 25% at 2x/3x/5x/10x and keeps a moon bag */
 pro(n){if(NP[n]){const p=NP[n],r=nPnl(p);if(isLiq(p)||r>.15||r<-.1||mins(p.ts)>8)return nPerpClose(n)}
-const H=nh(n);for(const id in H){const r=DB[id].p/H[id].p0;if(r>1.06||r<.96||mins(H[id].ts)>10)return nSell(n,id,1)}
-if(!NP[n]&&Math.random()<.55){const t=pick(ALL.filter(x=>x.kind==='perp'));return nPerp(n,t,rnd(800,6000),pick([3,5,10]),t.chg+rnd(-6,6)>=0?'long':'short')}
-const c=liveTok().filter(t=>t.vf&&t.mc0>=5e8&&!H[t.id]);return c.length&&nCount(n)<2?nBuy(n,pick(c),rnd(1000,8000)):null},
-/* tiny tickets on small caps */
-small(n){const H=nh(n);for(const id in H){const r=DB[id].p/H[id].p0;if(r>1.4||r<.7||mins(H[id].ts)>8)return nSell(n,id,1)}
-if(nCount(n)>=2||Math.random()<.35)return null;const c=liveTok().filter(t=>!H[t.id]&&t.mc<8e6);return c.length?nBuy(n,pick(c),rnd(5,60)):null},
-/* holds its own token: buys early, takes profit on pumps, sometimes dumps everything */
-dev(n){const pool=liveTok().filter(t=>t.mc0<2e5&&!t.vf).sort((a,b)=>a.id<b.id?-1:1);if(!pool.length)return null;const t=pool[hash(n)%pool.length],h=nh(n)[t.id];
+const H=nh(n),L=[2,3,5,10];for(const id in H){const t=DB[id],h=H[id],r=t.p/h.p0;
+if(t.dead||faded(t)||r<.65)return nSell(n,id,1,r<.65?'Stopped out':'Taking the exit');
+if(h.tp<L.length&&r>=L[h.tp]){h.tp++;return nSell(n,id,.25,`Took profit at ${L[h.tp-1]}x, holding the rest`)}
+if(h.adds<3&&r>.9&&r<1.6&&Math.random()<.15){h.adds++;return nBuy(n,t,rnd(200,2500),'Adding to position')}}
+if(!NP[n]&&Math.random()<.2){const t=pick(ALL.filter(x=>x.kind==='perp'));return nPerp(n,t,rnd(800,6000),pick([3,5,10]),t.chg+rnd(-6,6)>=0?'long':'short')}
+if(nCount(n)>=4||Math.random()<.4)return null;const c=memes().filter(t=>!H[t.id]&&!faded(t)&&seesLong(n,t)&&t.mc<Q[t.id].cap*.4);if(!c.length)return null;
+const t=pick(c),thesis=TR[n].followers>=5000&&Math.random()<.7,it=nBuy(n,t,rnd(300,3000),thesis?'Thesis: '+say(THX,t):'Starter position');if(it&&thesis)callout(n,t);return it},
+/* $2-$100 tickets, chases green candles, paper hands; callouts have no effect */
+degen(n){if(NP[n]){const p=NP[n],r=nPnl(p);if(isLiq(p)||r>.5||r<-.4||mins(p.ts)>3)return nPerpClose(n)}
+const H=nh(n);for(const id in H){const r=ratio(n,id);if(r<.8||r>1.3||mins(H[id].ts)>1+hash(n+id)%4)return nSell(n,id,1,r<.8?'Paper handed':null)}
+if(!NP[n]&&Math.random()<.3)return nPerp(n,pick(ALL.filter(x=>x.kind==='perp')),rnd(2,100),pick([20,25,40,50]),Math.random()<.5?'long':'short');
+if(nCount(n)>=4)return null;const m=memes().filter(t=>!H[t.id]),hot=m.filter(t=>rise(t)>1.05),c=hot.length&&Math.random()<.6?hot:m;if(!c.length)return null;
+const t=pick(c);return nBuy(n,t,rnd(2,100),Math.random()<.25?'Thesis: '+say(DGX,t):null)},
+/* buys the lowest MC tokens with size, sells everything at ~5x */
+sniper(n){const H=nh(n);for(const id in H){const t=DB[id],h=H[id],r=t.p/h.p0,tg=4.5+(hash(n+id)%11)/10;
+if(r>=tg)return nSell(n,id,1,`Hit ${tg.toFixed(1)}x, out`);if(r<.5||(mins(h.ts)>30&&r<1.5)||faded(t))return nSell(n,id,1,'Bailing')}
+if(nCount(n)>=3||Math.random()<.5)return null;const c=memes().filter(t=>t.mc<20000&&!H[t.id]&&!faded(t));return c.length?nBuy(n,pick(c),rnd(400,1000),'Sniped early',.25):null},
+/* rare, large, only tokens it reads as long-term */
+whale(n){if(NP[n]){const p=NP[n],r=nPnl(p);if(isLiq(p)||r>.12||r<-.08||mins(p.ts)>10)return nPerpClose(n)}
+const H=nh(n),L=[4,8];for(const id in H){const t=DB[id],h=H[id],r=t.p/h.p0;
+if(t.dead||faded(t)||r<.5)return nSell(n,id,1,'Exiting');if(h.tp<L.length&&r>=L[h.tp]){h.tp++;return nSell(n,id,.3,'Trimming, still holding long term')}}
+if(Math.random()<.6)return null;
+if(!NP[n]&&Math.random()<.3){const l=ALL.filter(x=>x.kind==='perp'&&/^(BTC|ETH|ANT|HYPE)$/.test(x.sym));return nPerp(n,pick(l),rnd(15000,120000),pick([3,5,10]),Math.random()<.6?'long':'short')}
+if(nCount(n)>=3)return null;const c=memes().filter(t=>!H[t.id]&&!faded(t)&&t.mc>=5e5&&seesLong(n,t));return c.length?nBuy(n,pick(c),rnd(15000,80000),'Long-term hold',.2):null},
+/* only buys what is already pumping, panic sells */
+fomo(n){const H=nh(n);for(const id in H){const r=ratio(n,id);if(r<.85)return nSell(n,id,1,'Panic sold');if((r>1.25&&Math.random()<.5)||mins(H[id].ts)>6)return nSell(n,id,1)}
+if(nCount(n)>=2||Math.random()<.3)return null;const c=memes().filter(t=>!H[t.id]&&rise(t,20)>1.1).sort((a,b)=>rise(b,20)-rise(a,20)).slice(0,6);return c.length?nBuy(n,pick(c),rnd(50,600),'Chasing the pump'):null},
+/* buys tokens far below their high or with no recent trades; sometimes starts a revival */
+dip(n){const H=nh(n);for(const id in H){const h=H[id],r=DB[id].p/h.p0;
+if(r>=3)return nSell(n,id,1,'Revival paid off');if(r>=2&&h.tp<1){h.tp=1;return nSell(n,id,.5,'Took half off the bounce')}if(r<.6||(mins(h.ts)>25&&r<1.1))return nSell(n,id,1,'Still dead, moving on')}
+if(nCount(n)>=3||Math.random()<.5)return null;const c=memes().filter(t=>!H[t.id]&&(t.p<(t.hi||t.p)*.4||quiet(t)));if(!c.length)return null;
+const t=pick(c),it=nBuy(n,t,rnd(100,1500),'Buying the dip');
+if(it&&Math.random()<(Q[t.id].long?.25:.04)){it.note='Trying to revive '+t.sym;for(let i=0,k=3+Math.floor(Math.random()*4);i<k;i++)CROWD.push({at:Date.now()+rnd(8,90)*1e3,id:t.id,by:n,rev:1})}return it},
+/* team member of one long-term token: holds, small profit taking, buybacks */
+dev(n){const pool=memes().filter(t=>Q[t.id].long&&t.mc0<5e6).sort((a,b)=>a.id<b.id?-1:1);if(!pool.length)return null;const t=pool[hash(n)%pool.length],h=nh(n)[t.id];
 if(!h)return nBuy(n,t,rnd(300,1500),'Dev allocation');const r=t.p/h.p0;
-if(r>=2.2)return nSell(n,t.id,1,'Dev sold the bag');if(r<.7&&mins(h.ts)>10)return nSell(n,t.id,1,'Cutting losses');if(r>=1.6&&Math.random()<.5)return nSell(n,t.id,.5,'Dev took profit');
-return Math.random()<.06?nBuy(n,t,rnd(100,500),'Dev buyback'):null},
-/* makes a call, the crowd piles in, then exits */
-kol(n){const H=nh(n);for(const id in H)if(mins(H[id].ts)>1+hash(n+id)%3)return nSell(n,id,1,'KOL exit');
-if(nCount(n)>=1||Math.random()<.4)return null;const c=liveTok().filter(t=>!t.vf&&t.mc>=15000&&t.mc<1.5e6);if(!c.length)return null;const t=pick(c),it=nBuy(n,t,rnd(800,5000),'KOL call');
-if(it)for(let i=0,k=2+Math.floor(Math.random()*4);i<k;i++)CROWD.push({at:Date.now()+rnd(4,45)*1e3,id:t.id});return it},
-/* mirrors leaderboard and high-follower traders */
-copy(n){const H=nh(n);for(const id in H)if(mins(H[id].ts)>12)return nSell(n,id,1);if(NP[n]&&mins(NP[n].ts)>10)return nPerpClose(n);
-const L=LEAD(),C=NC[n]||(NC[n]=new Set()),now=Date.now(),f=FEED.find(x=>L.includes(x.tr)&&!x.me&&now-x.ts>2000&&now-x.ts<9e4&&!C.has(x.tr+x.ts));if(!f)return null;
-C.add(f.tr+f.ts);if(C.size>50)C.delete(C.values().next().value);if(Math.random()>.35)return null;const t=DB[f.id];if(!t||t.dead)return null;const note='Copying '+f.tr;
-if(f.type==='Buy'&&t.kind==='token')return nBuy(n,t,Math.min(f.amt*.2,rnd(100,2000)),note);
-if(f.type==='Opened'&&f.lev)return nPerp(n,t,Math.max(20,Math.min(f.amt/f.lev*.2,2000)),f.lev,f.side,note);
-if(f.type==='Sell'||f.type==='Reduced')return H[f.id]?nSell(n,f.id,f.type==='Sell'?1:.5,note):null;
-if((f.type==='Closed'||f.type==='Liquidated')&&NP[n]&&NP[n].id===f.id)return nPerpClose(n,note);return null}};
+if(r>=3&&h.tp<3&&Math.random()<.3){h.tp++;return nSell(n,t.id,.15,'Dev took a little profit')}
+return Math.random()<.08?nBuy(n,t,rnd(100,500),'Dev buyback'):null}};
+/* unnamed holders: small trades, biased up for long-term tokens under their cap, down for faded trash */
+function anonFlow(){const m=memes();if(!m.length)return;const t=pick(m),q=Q[t.id],f=faded(t),pBuy=f?.25:q.long&&t.mc<q.cap?.56:.48,usd=Math.min(rnd(20,300),.05*depth(t));
+if(Math.random()<pBuy){const k=quoteBuy(t,usd);movePrice(t,k.move);noteTx(t.id,true,usd)}else{const k=quoteSell(t,usd/t.p);movePrice(t,k.move);noteTx(t.id,false,k.out)}}
 function pickN(f){let tot=0;const c=TN.filter(f).map(n=>[n,tot+=ARCH[archOf(n)].rate]),x=Math.random()*tot;return (c.find(e=>e[1]>=x)||c[c.length-1]||[])[0]}
 function npcStep(){const out=[],now=Date.now();
-for(let i=CROWD.length-1;i>=0;i--)if(CROWD[i].at<=now){const c=CROWD.splice(i,1)[0],t=DB[c.id],n=pickN(x=>/^(fomo|small)$/.test(archOf(x))),it=n&&t&&nBuy(n,t,archOf(n)==='fomo'?rnd(150,900):rnd(10,80),'Following the KOL call');if(it)out.push(it)}
-let it=null;for(let k=0;k<12&&!it;k++){const n=pickN(()=>true);it=B[archOf(n)](n)}
-if(it)out.push(it);return out}
-function feedTick(){const its=npcStep(),it=its[0];for(const x of its){FEED.unshift(x);followAlert(x)}while(FEED.length>80)FEED.pop();
+for(const t of memes()){const q=Q[t.id];t.hi=Math.max(t.hi||Math.max(t.p0,t.base),t.p);if(!q.long&&!BS.peak[t.id]&&t.mc>=q.deathMc)BS.peak[t.id]=1}
+for(let i=CROWD.length-1;i>=0;i--)if(CROWD[i].at<=now){const c=CROWD.splice(i,1)[0],t=DB[c.id];if(!t||t.dead)continue;
+const n=pickN(x=>/^(degen|fomo)$/.test(archOf(x))&&x!==c.by);if(!n)continue;
+const it=nBuy(n,t,archOf(n)==='fomo'?rnd(50,600):rnd(2,100),c.rev?'Joining the revival':'Copying '+c.by);if(it)out.push(it)}
+for(let a=0;a<3;a++){let it=null;for(let k=0;k<12&&!it;k++){const n=pickN(()=>true);it=B[archOf(n)](n)}if(it)out.push(it)}
+anonFlow();anonFlow();return out}
+/* ---------- player followers ----------
+ * Bots follow the player for: realized profit, time spent on the 24h leaderboard, and theses that work out.
+ * Gains are deterministic and linear in profit (splitting a sale does not farm more), capped per day.
+ * Big losses and failed theses cost a few followers. At 5K+ followers a thesis triggers copy trades. */
+const FOL={perUsd:.05,minUsd:5,lossPerUsd:.02,lossMaxFrac:.02,capBase:300,capFrac:.15,callFol:5000,callGap:36e5,lbPerMin:[1,10]};
+const dayKey=()=>new Date().toISOString().slice(0,10);
+function folInit(){if(!Number.isFinite(S.followers)||S.followers<0)S.followers=1;S.followers=Math.floor(S.followers);if(!Number.isFinite(S.folFrac))S.folFrac=0;
+if(!Array.isArray(S.fans))S.fans=[];S.fans=S.fans.filter(n=>TR[n]);if(!S.folDay||S.folDay.d!==dayKey())S.folDay={d:dayKey(),n:0};if(!S.lastCall||typeof S.lastCall!=='object')S.lastCall={}}
+folInit();
+const folCap=()=>Math.floor(FOL.capBase+FOL.capFrac*S.followers);
+/* adds (or removes) followers, keeps fractions, respects the daily cap for gains; returns whole followers changed */
+function addFollowers(x,why){folInit();if(!Number.isFinite(x)||x===0)return 0;
+if(x>0)x=Math.min(x,Math.max(0,folCap()-S.folDay.n));
+let tot=S.folFrac+x,whole=tot>=0?Math.floor(tot):Math.ceil(tot);S.folFrac=tot-whole;
+if(whole<0)whole=-Math.min(-whole,S.followers);
+if(!whole){save();return 0}
+S.followers+=whole;if(whole>0){S.folDay.n+=whole;folNotify(whole,why)}else{S.fans.splice(0,Math.min(-whole,S.fans.length))}
+save();return whole}
+function folNotify(k,why){const pool=TN.filter(n=>!S.fans.includes(n)).sort((a,b)=>(ARCH[archOf(b)].rate)-(ARCH[archOf(a)].rate)||hash(a+S.followers)-hash(b+S.followers));
+const names=pool.slice(0,Math.min(k,3));S.fans.push(...names);
+const who=names.length?names[0]+(k>1?` and ${nf(k-1,0)} other${k>2?'s':''}`:''):`${nf(k,0)} trader${k>1?'s':''}`;
+const msg=`${who} started following you${why?' · '+why:''}`;
+if(S.nt.enable&&!S.nt.pause){S.notifs.unshift({t:msg,ts:Date.now(),u:1});S.notifs=S.notifs.slice(0,20);toast(msg)}}
+/* called for every realized sale/close of the player */
+function folOnRealized(pnl,cost){if(!Number.isFinite(pnl)||!Number.isFinite(cost)||cost<=0)return 0;
+if(pnl>=FOL.minUsd){const pct=pnl/cost*100,m=1+Math.min(3,Math.log2(1+Math.max(0,pct)/100));return addFollowers(pnl*FOL.perUsd*m,pct>=100?`${(1+pct/100).toFixed(1)}x trade`:'profitable trade')}
+if(pnl<=-FOL.minUsd&&pnl/cost<=-.3){const lose=Math.min(-pnl*FOL.lossPerUsd,S.followers*FOL.lossMaxFrac);return addFollowers(-lose)}
+return 0}
+/* leaderboard: top of the board earns 10 followers/min, bottom 1/min; at most 5 min credited per tick */
+function folLbTick(now=Date.now()){const last=S.folLbTs||now;S.folLbTs=now;const m=myRank('24h');if(m.rank==null)return 0;
+const mins=Math.min(5,Math.max(0,(now-last)/6e4)),N=Math.max(2,LBT.length),[lo,hi]=FOL.lbPerMin,rate=lo+(hi-lo)*(N-m.rank)/(N-1);
+return addFollowers(rate*mins,`#${m.rank} on the leaderboard`)}
+/* thesis: views grow with followers; 2x after posting wins followers, -50% loses some */
+function folThesisTick(now=Date.now()){let d=0;for(const id in S.thesis){const t=DB[id];if(!t)continue;for(const th of S.thesis[id]){if(!th||!Number.isFinite(th.mc)||th.mc<=0)continue;
+const age=(now-th.ts)/864e5;if(age>7||t.dead)continue;
+th.vf=(th.vf||0)+(.05+S.followers*.002)*Math.exp(-age);const w=Math.floor(th.vf);th.vf-=w;th.views=(th.views||0)+w;th.likes=Math.max(th.likes||0,Math.floor(th.views*.06)+(th.liked?1:0));
+if(!th.up&&t.mc>=th.mc*2){th.up=1;d+=addFollowers(Math.min(5+th.views*.05,50+S.followers*.2),`your $${t.sym} thesis did 2x`)}
+else if(!th.dn&&!th.up&&t.mc<=th.mc*.5&&now-th.ts>6e5){th.dn=1;d+=addFollowers(-Math.min(Math.max(1,th.views*.01),S.followers*FOL.lossMaxFrac))}}}
+return d}
+/* a thesis from a 5K+ account makes copy traders buy (max once per token per hour) */
+function folCallout(id,now=Date.now()){const t=DB[id];if(!t||t.dead||t.kind!=='token'||S.followers<FOL.callFol||now-(S.lastCall[id]||0)<FOL.callGap)return 0;
+S.lastCall[id]=now;const k=Math.min(10,1+Math.floor(S.followers/12000));for(let i=0;i<k;i++)CROWD.push({at:now+rnd(5,60)*1e3,id,by:S.user.username});return k}
+let folT=0;function folTick(){const now=Date.now();if(now-folT<15e3)return;folT=now;folThesisTick(now);folLbTick(now)}
+function feedTick(){folTick();const its=npcStep(),it=its[0];for(const x of its){FEED.unshift(x);followAlert(x)}while(FEED.length>80)FEED.pop();
 if(it&&/feed/.test(location.hash)&&window.scrollY<120&&$('#feedList')&&!UI.fHidden.includes(it.type)&&(!UI.fFol||S.follows.includes(it.tr)))$('#feedList').innerHTML=feedList()}
 function notifTick(){if(!S.nt.enable||S.nt.pause||!S.nt.trending)return;const t=pick(ALL.filter(x=>x.kind==='token'&&!x.dead));S.notifs.unshift({t:`Trending: ${t.sym} is being traded by ${Math.floor(rnd(6,40))} users`,ts:Date.now(),u:1});S.notifs=S.notifs.slice(0,20);save();if(/home|^$/.test(location.hash.replace(/^#\/?/,'')||'home')&&!$('#ov'))render(true)}
 /* ---------- boot ---------- */
@@ -695,5 +771,5 @@ if(!location.hash)history.replaceState(null,'','#/home');
 if(!S.loggedIn)showLogin();
 render();
 setInterval(tick,1500);setInterval(feedTick,3200);setInterval(notifTick,45000);
-window.__apex={S,DB,UI,go,ACT,npc:{AR,ARCH,step:npcStep,FEED}};
+window.__apex={S,DB,UI,go,ACT,npc:{AR,ARCH,Q,CROWD,BS,NH,step:npcStep,tick,FEED},fol:{FOL,addFollowers,folOnRealized,folLbTick,folThesisTick,folCallout,folCap}};
 })();

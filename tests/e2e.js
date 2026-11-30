@@ -184,21 +184,29 @@ const KEY = 'apex-demo-v1';
   });
   await test('NPC archetypes behave according to their type', async () => {
     const r = await ev(() => {
-      const { AR, ARCH, step } = __apex.npc, cnt = {}, by = {};
+      const { AR, ARCH, Q, CROWD, step } = __apex.npc, cnt = {}, by = {};
       Object.values(AR).forEach(a => cnt[a] = (cnt[a] || 0) + 1);
-      for (let i = 0; i < 2500; i++) for (const it of step()) (by[AR[it.tr]] = by[AR[it.tr]] || []).push(it);
-      return { kinds: Object.keys(ARCH), cnt, by };
+      const add = it => (by[AR[it.tr]] = by[AR[it.tr]] || []).push(it);
+      for (let i = 0; i < 2500; i++) step().forEach(add);
+      CROWD.push({ at: 0, id: 'BILLI', by: 'leo' }); step().forEach(add);
+      const long = Object.fromEntries(Object.entries(Q).map(([k, v]) => [k, v.long]));
+      return { kinds: Object.keys(ARCH), cnt, by, long, fol: Object.fromEntries(Object.keys(AR).map(n => [n, __apex.npc.AR[n]])) };
     });
     for (const k of r.kinds) assert.ok((r.cnt[k] || 0) >= 3, 'too few ' + k);
-    const get = (a, f) => (r.by[a] || []).filter(f);
+    const get = (a, f) => (r.by[a] || []).filter(f), all = Object.values(r.by).flat();
     const snipe = get('sniper', x => x.type === 'Buy'); assert.ok(snipe.length && snipe.every(x => x.at <= 50000), 'sniper buys above low MC');
-    const snipeSell = get('sniper', x => x.type === 'Sell' || x.type === 'Reduced'); assert.ok(snipeSell.every(x => x.at >= 70000), 'sniper sold below 70K MC');
-    const wh = get('whale', () => true); assert.ok(wh.length && wh.every(x => x.amt >= 15000), 'whale trade too small');
-    const sm = get('small', x => x.type === 'Buy'); assert.ok(sm.length && sm.every(x => x.amt <= 60), 'small trader too big');
+    const wh = get('whale', x => x.type === 'Buy'); assert.ok(wh.length && wh.every(x => r.long[x.id]), 'whale buys trash');
+    assert.ok(get('degen', x => x.type === 'Buy').every(x => x.amt <= 100), 'degen ticket too big');
     assert.ok(get('degen', x => x.lev).every(x => x.lev >= 10), 'degen leverage too low');
     assert.ok(get('pro', x => x.lev).every(x => x.lev <= 10), 'pro leverage too high');
+    assert.ok(get('pro', x => /^Thesis:/.test(x.note || '')).length > 0, 'pro posts no thesis');
+    assert.ok(all.some(x => x.note === 'Copying leo'), 'callout is not copied');
     assert.ok(get('dev', x => x.note).length > 0, 'dev has no tagged trades');
-    assert.ok(Object.values(r.by).flat().every(x => x.amt >= 0 && Number.isFinite(x.amt)), 'invalid trade amount');
+    assert.ok(all.every(x => x.amt >= 0 && Number.isFinite(x.amt)), 'invalid trade amount');
+  });
+  await test('memecoin prices only move through trades', async () => {
+    const r = await ev(() => { const t = __apex.DB.BILLI, p = t.p; for (let i = 0; i < 5; i++) __apex.npc.tick(); return [p, t.p]; });
+    assert.strictEqual(r[0], r[1]);
   });
   await test('NPC trades move price and appear in token transactions', async () => {
     const r = await ev(() => { const t = __apex.DB.BILLI, p0 = t.p; for (let i = 0; i < 60; i++) __apex.npc.step(); return Object.values(__apex.DB).some(x => x.kind === 'token' && !x.dead && x.p !== x.p0); });
@@ -231,6 +239,68 @@ const KEY = 'apex-demo-v1';
     assert.ok(n > 0, 'no avatar images in activity');
     assert.strictEqual(await page.locator('#main .fi .av img').first().getAttribute('src'), pfp);
     assert.strictEqual(await page.locator('#main .fi .av:not(:has(img))').count(), 0);
+  });
+  await test('profitable sale gains followers and shows on profile', async () => {
+    await deposit('100'); await go('token/SOL'); await act('qtBuy', { v: '100' });
+    await ev(() => { __apex.DB.SOL.p *= 3; }); await act('qtSell', { v: '100' });
+    const r = await ev(() => ({ f: __apex.S.followers, n: __apex.S.notifs[0].t }));
+    assert.ok(r.f >= 20 && r.f <= 40, 'followers ' + r.f); assert.ok(/started following you/.test(r.n), r.n);
+    await go('profile'); assert.ok((await page.textContent('#main')).includes(r.f + ' Followers'));
+  });
+  await test('follower gains are linear, have a minimum and a daily cap', async () => {
+    const r = await ev(() => {
+      const { folOnRealized, folCap } = __apex.fol, S = __apex.S, out = {};
+      S.followers = 1; S.folFrac = 0; out.one = folOnRealized(100, 100);
+      S.followers = 1; S.folFrac = 0; out.split = [1, 2, 3, 4].reduce(a => a + folOnRealized(25, 25), 0);
+      S.followers = 1; S.folFrac = 0; out.tiny = folOnRealized(4, 4);
+      S.followers = 1000; S.folFrac = 0; S.folDay.n = folCap() - 5; out.cap = folOnRealized(100000, 1000);
+      S.folDay.n = 0; S.followers = 1000; S.folFrac = 0; out.loss = folOnRealized(-500, 600); out.after = S.followers;
+      S.followers = 0; S.folFrac = 0; out.zero = folOnRealized(-500, 600); out.floor = S.followers;
+      return out;
+    });
+    assert.strictEqual(r.one, 10); assert.strictEqual(r.split, 10); assert.strictEqual(r.tiny, 0);
+    assert.strictEqual(r.cap, 5); assert.strictEqual(r.loss, -10); assert.strictEqual(r.after, 990);
+    assert.strictEqual(r.floor, 0);
+  });
+  await test('leaderboard rank earns followers over time', async () => {
+    const r = await ev(() => {
+      const S = __apex.S; S.cash.tokens = 5e6; const now = Date.now(); S.folLbTs = now - 6e4; S.followers = 1; S.folFrac = 0;
+      const g = __apex.fol.folLbTick(now); S.folLbTs = now - 864e5; const g2 = __apex.fol.folLbTick(now);
+      S.cash.tokens = 0; S.folLbTs = now - 6e4; const g3 = __apex.fol.folLbTick(now); return { g, g2, g3 };
+    });
+    assert.strictEqual(r.g, 10); assert.strictEqual(r.g2, 50); assert.strictEqual(r.g3, 0);
+  });
+  await test('thesis that does 2x gains followers, a failed one loses some', async () => {
+    const r = await ev(() => {
+      const S = __apex.S, DB = __apex.DB, now = Date.now(); S.followers = 100; S.folFrac = 0;
+      S.thesis.BILLI = [{ txt: 'up', ts: now - 1e6, mc: DB.BILLI.mc / 2.5, likes: 0, views: 100, liked: false }];
+      const g = __apex.fol.folThesisTick(now), again = __apex.fol.folThesisTick(now), up = !!S.thesis.BILLI[0].up;
+      S.thesis.BILLI = [{ txt: 'down', ts: now - 1e6, mc: DB.BILLI.mc * 3, likes: 0, views: 300, liked: false }];
+      const d = __apex.fol.folThesisTick(now);
+      return { g, again, up, d };
+    });
+    assert.strictEqual(r.g, 10); assert.strictEqual(r.again, 0); assert.ok(r.up); assert.strictEqual(r.d, -2);
+  });
+  await test('thesis from a 5K account triggers copy trades once per hour', async () => {
+    const r = await ev(() => {
+      const S = __apex.S, { folCallout } = __apex.fol, C = __apex.npc.CROWD; C.length = 0;
+      S.followers = 4000; const a = folCallout('BILLI');
+      S.followers = 30000; const b = folCallout('BILLI'), c = folCallout('BILLI'), by = C.every(x => x.by === S.user.username && x.id === 'BILLI');
+      C.forEach(x => x.at = 0); const its = __apex.npc.step().filter(x => x.note === 'Copying ' + S.user.username);
+      return { a, b, c, by, copies: its.length, left: C.filter(x => x.by === S.user.username).length };
+    });
+    assert.strictEqual(r.a, 0); assert.strictEqual(r.b, 3); assert.strictEqual(r.c, 0); assert.ok(r.by);
+    assert.ok(r.copies >= 1, 'no copy trades'); assert.strictEqual(r.left, 0);
+  });
+  await test('follower state survives reload and bad saved values', async () => {
+    await ev(() => { __apex.S.followers = 1234; __apex.S.folFrac = .5; });
+    await ev(k => { const s = JSON.parse(localStorage.getItem(k) || '{}'); localStorage.setItem(k, JSON.stringify({ ...s, ...__apex.S })); }, KEY);
+    await page.reload(); await wait(300);
+    assert.strictEqual(await ev(() => __apex.S.followers), 1234);
+    await ev(k => { const s = JSON.parse(localStorage.getItem(k)); s.followers = 'x'; s.fans = null; s.folDay = 5; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+    await page.reload(); await wait(300);
+    const r = await ev(() => ({ f: __apex.S.followers, fans: Array.isArray(__apex.S.fans), d: typeof __apex.S.folDay.n }));
+    assert.deepStrictEqual(r, { f: 1, fans: true, d: 'number' });
   });
   await test('delete account resets prices and state', async () => {
     await deposit('10'); await ev(() => { __apex.DB.SOL.p *= 3; }); await wait(1700);
