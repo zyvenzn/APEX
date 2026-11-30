@@ -620,7 +620,7 @@ const MAJOR=new Set(LISTS.crypto);
 const isMeme=t=>!!t&&t.kind==='token'&&!MAJOR.has(t.id);
 const Q={};for(const t of ALL){if(!isMeme(t))continue;const r=rng(hash('q'+t.id)),long=r()<(t.vf?.8:.22),d=[60000,86000,127000][Math.floor(r()*3)]*(.9+r()*.2);
 Q[t.id]={long,deathMc:long?Infinity:t.mc0>d*.9?t.mc0*(1.2+r()*.8):d,cap:long?t.mc0*(4+r()*20):Infinity}}
-const ACC={pro:.88,whale:.97,dip:.6,dev:1};
+const ACC={pro:.88,whale:1,dip:.6,dev:1};
 const seesLong=(n,t)=>{const q=Q[t.id];if(!q)return false;return rng(hash(n+'|'+t.id))()<(ACC[archOf(n)]||.5)?q.long:!q.long};
 /* bot state, saved across reloads */
 const BOTK='apex-demo-bots-v1';

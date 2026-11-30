@@ -195,7 +195,7 @@ const KEY = 'apex-demo-v1';
     for (const k of r.kinds) assert.ok((r.cnt[k] || 0) >= 3, 'too few ' + k);
     const get = (a, f) => (r.by[a] || []).filter(f), all = Object.values(r.by).flat();
     const snipe = get('sniper', x => x.type === 'Buy'); assert.ok(snipe.length && snipe.every(x => x.at <= 50000), 'sniper buys above low MC');
-    const wh = get('whale', x => x.type === 'Buy'); assert.ok(wh.length && wh.filter(x => r.long[x.id]).length / wh.length >= .8, 'whale buys trash');
+    const wh = get('whale', x => x.type === 'Buy'); assert.ok(wh.length && wh.every(x => r.long[x.id]), 'whale buys trash');
     assert.ok(get('degen', x => x.type === 'Buy').every(x => x.amt <= 100), 'degen ticket too big');
     assert.ok(get('degen', x => x.lev).every(x => x.lev >= 10), 'degen leverage too low');
     assert.ok(get('pro', x => x.lev).every(x => x.lev <= 10), 'pro leverage too high');
