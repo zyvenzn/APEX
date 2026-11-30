@@ -502,7 +502,7 @@ const trClosedRow=c=>{const t=DB[c.id];return `<div class="row" data-act="token"
 const trSeg=(act,v)=>`<div class="sw2">${[['open','Open ●'],['closed','Closed']].map(([k,l])=>`<button class="${v===k?'on':''}" data-act="${act}" data-v="${k}">${l}</button>`).join('')}</div>`;
 function trHead(d){const n=d.name,key=d.key||n,on=S.follows.includes(key);return `<div class="prow" style="align-items:center">${tAv(n,64)}<div style="display:flex;gap:10px"><button class="trbtn" data-act="trSend" data-h="${esc(key)}" aria-label="Send cash">${I('send',19)}</button><button class="trbtn fl ${on?'on':''}" data-act="follow" data-h="${esc(key)}">${on?'Following':'Follow'}</button></div></div>
 <div style="padding:10px 16px 0"><div style="font-size:22px;font-weight:800">${esc(n)}</div><div class="mut">@${esc(n.replace(/\s/g,''))} <span class="pill g">Demo</span> ${archTag(key)}</div><div style="margin-top:12px">${esc(d.bio)}</div></div>
-<div class="stats2" style="padding-top:12px;font-size:13px"><span><b style="color:#fff">${d.following}</b> Following</span><span><b style="color:#fff" data-fc="${esc(n)}">${nf(folN(n),0)}</b> Followers</span></div>
+<div class="stats2" style="padding-top:12px;font-size:13px"><span><b style="color:#fff">${d.following}</b> Following</span><span><b style="color:#fff" data-fc="${esc(key)}">${nf(folN(key),0)}</b> Followers</span></div>
 <div class="stats2" style="padding-top:10px"><span>${I('clock',13)} ${d.hold} avg. hold</span><span>${I('swap',13)} ${abbr(d.count)} trades</span><span>${I('doc',13)} Joined ${d.joined}</span></div>`}
 function traderSheet(h){if(h===S.user.username){closeSheet();go('profile');return}const d=trData(h);UI.trN=h;UI.tr=null;
 const pnl=traderPnl(h,'24h'),pc=trPct(d,'24h'),open=UI.trSheetState==='open';
