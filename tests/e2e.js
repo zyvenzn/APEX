@@ -68,6 +68,79 @@ const KEY = 'apex-demo-v1';
     const compacted = await ev(() => { const now = Date.now(), x = { ph: Array.from({ length: 2017 }, (_, i) => [now - 7 * 86400000 + i * 300000, 1 + i / 1000]) }; __apex.chart.compactHist(x, now); return x.ph.length; });
     assert.ok(compacted <= 450, 'seven-day history was not compacted: ' + compacted);
   });
+  await test('every market has a sane chart on every timeframe', async () => {
+    const rows = await ev(() => {
+      const out = [];
+      for (const x of Object.values(__apex.DB)) for (const tf of ['LIVE', '1H', '4H', '1D', '7D', 'ALL']) {
+        const cs = __apex.chart.candles(x, tf);
+        out.push({ id: x.id, tf, dead: !!x.dead, n: cs.length, price: x.p, last: cs.at(-1).c,
+          flat: cs.filter(c => c.h === c.l).length,
+          finite: cs.every(c => [c.o, c.c, c.h, c.l].every(v => isFinite(v) && v > 0)),
+          wicks: cs.every(c => c.h >= Math.max(c.o, c.c) - 1e-12 && c.l <= Math.min(c.o, c.c) + 1e-12),
+          joined: cs.every((c, i) => !i || c.o === cs[i - 1].c) });
+      }
+      return out;
+    });
+    assert.ok(rows.length > 100, 'no markets found');
+    for (const r of rows) {
+      const w = r.id + ' ' + r.tf;
+      assert.strictEqual(r.n, 40, w + ' candle count');
+      assert.ok(r.finite, w + ' non-finite candle');
+      assert.ok(r.wicks, w + ' wick does not cover body');
+      assert.ok(r.joined, w + ' candles are not continuous');
+      near(r.last, r.price, 1e-9);
+      if (!r.dead) assert.ok(r.flat <= 8, w + ' too many flat candles: ' + r.flat);
+    }
+    for (const id of ['peldier', 'EvilGPT', 'COGE']) {
+      await go('token/' + id);
+      const txt = await ev(() => document.body.innerText);
+      assert.ok(!/NaN/.test(txt), id + ' header shows NaN');
+      assert.ok(/\d+\.\d+%/.test(txt), id + ' lost its 24h change');
+    }
+  });
+  await test('old markets get a long ALL, young markets only their own life', async () => {
+    const r = await ev(() => {
+      const f = (x, tf) => __apex.chart.candles(x, tf), mv = cs => Math.max(...cs.map(c => Math.abs(c.c / c.o - 1)));
+      const col = cs => ({ up: cs.filter(c => c.c >= c.o).length, dn: cs.filter(c => c.c < c.o).length });
+      const out = {};
+      for (const id of ['BTC', 'p:BTC', 'ETH', 'SOL', 'p:ETH']) {
+        const x = __apex.DB[id], w = f(x, '7D'), a = f(x, 'ALL'), d = f(x, '1D');
+        out[id] = { depth: Date.now() - x.dh[0][0], differs: Math.abs(w[0].o / a[0].o - 1) > 1e-6, d: col(d), w: col(w), move: mv(w) };
+      }
+      const y = __apex.DB.BILLI, ys = ['1H', '1D', '7D', 'ALL'].map(tf => f(y, tf));
+      out.young = { open: ys.map(c => c[0].o), first: y.ph[0][1], firstTs: y.ph[0][0], created: y.createdAt, dh: (y.dh || []).length };
+      return out;
+    });
+    for (const id of ['BTC', 'p:BTC', 'ETH', 'SOL', 'p:ETH']) {
+      const m = r[id];
+      assert.ok(m.depth >= 360 * 864e5, id + ' ALL history too short');
+      assert.ok(m.differs, id + ' ALL equals 7D');
+      assert.ok(m.d.up >= 5 && m.d.dn >= 5, id + ' 1D is one-sided (up ' + m.d.up + ' down ' + m.d.dn + ')');
+      assert.ok(m.w.up >= 5 && m.w.dn >= 5, id + ' 7D is one-sided');
+      assert.ok(m.move < 0.1, id + ' 7D has a cliff candle');
+    }
+    assert.strictEqual(r.young.dh, 0, 'young market has deep history');
+    assert.strictEqual(r.young.firstTs, r.young.created, 'young market history starts before it was created');
+    for (const o of r.young.open) near(o, r.young.first, 1e-9);
+  });
+  await test('legacy flat history is discarded and storage stays small', async () => {
+    await ev(() => {
+      // block market writes from this page (pagehide/tick) so the legacy data below survives the reload
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'apex-demo-mkt-v2') return; return set.call(this, k, v); };
+      const n = Date.now();
+      localStorage.removeItem('apex-demo-mkt-v2');
+      localStorage.setItem('apex-demo-mkt-v1', JSON.stringify({ BTC: { p: 57000, base: 60000, createdAt: n - 7 * 864e5, ph: [[n - 6 * 864e5, 60000], [n - 864e5, 60000], [n, 57000]] } }));
+    });
+    await page.reload(); await wait(300);
+    const r = await ev(() => { const x = __apex.DB.BTC; return { n: x.ph.length, price: x.p, created: x.createdAt }; });
+    assert.ok(r.n > 100, 'legacy history was kept: ' + r.n);
+    assert.ok(Math.abs(r.price - 57000) < 200, 'price was lost: ' + r.price);
+    assert.ok(r.created < Date.now() - 300 * 864e5, 'BTC lost its long age');
+    await wait(500); await page.reload(); await wait(300);
+    const size = await ev(() => (localStorage.getItem('apex-demo-mkt-v2') || '').length);
+    assert.ok(size > 1e5 && size < 2.5e6, 'market storage size out of range: ' + size);
+  });
   await test('every page and market renders', async () => {
     const ids = await ev(() => Object.keys(__apex.DB));
     for (const h of ['home', 'search', 'feed', 'leaderboard', 'profile', 'rewards', 'settings', 'settings/profile', 'settings/help', ...ids.map(i => 'token/' + encodeURIComponent(i))]) await ev(h => __apex.go(h), h);
