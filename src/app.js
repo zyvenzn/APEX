@@ -262,7 +262,7 @@ if(a==='taxes')return sub(t_('tax'),`<div class="pad"><div class="mut" style="fo
 if(a==='help')return sub(t_('help'),FAQ.map(([q,an],i)=>`<div class="faq"><b data-act="faq" data-v="${i}">${q}<span>${UI.openFaq===i?'−':'+'}</span></b>${UI.openFaq===i?`<p>${an}</p>`:''}</div>`).join('')+`<div class="pad" style="margin-top:16px"><button class="btn pri block" data-act="contact">Contact support</button></div>`);
 return pgSettings([])}
 /* ---------- token detail page ---------- */
-Object.assign(UI,{tf:null,tTab:'holders',tType:'candle',tHold:false,tThes:false,txOpen:true,abTf:'1H'});
+Object.assign(UI,{tf:null,tTab:'holders',tType:'candle',tHold:false,tThes:false,txOpen:true,abTf:'1H',chartZoom:1,chartPan:0});
 const TFS=['LIVE','1H','4H','1D','7D','ALL'];
 const TFM={LIVE:1,'1H':3,'4H':6,'1D':12,'7D':25,ALL:60};
 function candles(t,tf){t._c=t._c||{};const key=tf;if(t._c[key])return t._c[key];const r=rng(hash(t.id+tf));const age=Math.max(0,Date.now()-(t.createdAt||Date.now()-ageMs(t.age)));const interval=({'LIVE':60000,'1H':3600000,'4H':14400000,'1D':86400000,'7D':604800000,'ALL':86400000})[tf]||86400000;const N=Math.max(1,Math.min(40,Math.ceil(age/interval)));const cs=[];
@@ -272,17 +272,23 @@ else{const v=t.vola*Math.sqrt(TFM[tf])*1.6;const cl=new Array(N);cl[N-1]=t.p;con
 for(let i=0;i<N;i++){const o=i?cl[i-1]:cl[0]/(1+(r()-.5)*v),c=cl[i];cs.push({o,c,h:Math.max(o,c)*(1+r()*v*.6),l:Math.min(o,c)*(1-r()*v*.6)})}}
 return t._c[key]=cs}
 const entryPx=(p,t)=>p.kind==='token'?t.p*((p.entryMC||t.mc)/t.mc):p.entry;
-function chartHTML(t){let tf=UI.tf||(t.dead?'ALL':'LIVE');if(t.dead&&tf==='LIVE')tf='ALL';const cs=candles(t,tf).map(c=>({...c}));
-if(!t.dead){const l=cs[cs.length-1];l.c=t.p;l.h=Math.max(l.h,t.p);l.l=Math.min(l.l,t.p)}
-const pos=S.pos.find(p=>p.open&&p.id===t.id);const ep=pos?entryPx(pos,t):null;
-let lo=Math.min(...cs.map(c=>c.l),ep??Infinity,t.p),hi=Math.max(...cs.map(c=>c.h),ep??-Infinity,t.p);if(hi===lo){hi*=1.01;lo*=.99}
-const H=300,pd=22,Y=v=>pd+(1-(v-lo)/(hi-lo))*(H-pd*2),n=cs.length,sl=400/n,bw=sl*.55;let g='';
+function chartHTML(t){
+let tf=UI.tf||(t.dead?'ALL':'LIVE');if(t.dead&&tf==='LIVE')tf='ALL';
+const all=candles(t,tf).map(c=>({...c}));
+if(!t.dead){const l=all[all.length-1];l.c=t.p;l.h=Math.max(l.h,t.p);l.l=Math.min(l.l,t.p)}
+const zoom=Math.max(1,Math.min(4,Number(UI.chartZoom)||1)),visible=Math.max(5,Math.min(all.length,Math.ceil(all.length/zoom)));
+const maxPan=Math.max(0,all.length-visible),pan=Math.max(0,Math.min(maxPan,Number(UI.chartPan)||0));
+const end=all.length-pan,begin=Math.max(0,end-visible),cs=all.slice(begin,end);
+const pos=S.pos.find(p=>p.open&&p.id===t.id),ep=pos?entryPx(pos,t):null;
+let lo=Math.min(...cs.map(c=>c.l),ep??Infinity,t.p),hi=Math.max(...cs.map(c=>c.h),ep??-Infinity,t.p);
+if(hi===lo){hi*=1.01;lo*=.99}const pad=(hi-lo)*.08;lo=Math.max(0,lo-pad);hi+=pad;
+const H=300,W=390,Y=v=>22+(1-(v-lo)/(hi-lo))*(H-44),n=cs.length,sl=W/n,bw=Math.max(1.5,sl*.55);let g='';
 if(UI.tType==='line'){g=`<polyline fill="none" stroke="${cs[n-1].c>=cs[0].o?'#2fe27a':'#ff5a3c'}" stroke-width="2" vector-effect="non-scaling-stroke" points="${cs.map((c,i)=>(i*sl+sl/2).toFixed(1)+','+Y(c.c).toFixed(1)).join(' ')}"/>`}
-else cs.forEach((c,i)=>{const x=i*sl+sl/2,col=c.c>=c.o?'#2fe27a':'#ff5a3c';if(c.h===c.l)g+=`<line x1="${x-sl/2}" x2="${x+sl/2}" y1="${Y(c.c)}" y2="${Y(c.c)}" stroke="${t.dead?'#2fe27a':col}" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;else g+=`<line x1="${x}" x2="${x}" y1="${Y(c.h)}" y2="${Y(c.l)}" stroke="${col}" stroke-width="1.2" vector-effect="non-scaling-stroke"/><rect x="${x-bw/2}" y="${Math.min(Y(c.o),Y(c.c))}" width="${bw}" height="${Math.max(1.5,Math.abs(Y(c.o)-Y(c.c)))}" fill="${col}"/>`});
-const up=t.chg>=0,cc=up?'#2fe27a':'#ff5a3c',yc=Y(t.p);
-const el=ep!=null?`<line x1="0" x2="400" y1="${Y(ep)}" y2="${Y(ep)}" stroke="${t.p>=ep?'#2fe27a':'#ff5a3c'}" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`:'';
+else cs.forEach((c,i)=>{const x=i*sl+sl/2,col=c.c>=c.o?'#2fe27a':'#ff5a3c';g+=`<line x1="${x}" x2="${x}" y1="${Y(c.h)}" y2="${Y(c.l)}" stroke="${col}" stroke-width="1.2" vector-effect="non-scaling-stroke"/><rect x="${x-bw/2}" y="${Math.min(Y(c.o),Y(c.c))}" width="${bw}" height="${Math.max(1.5,Math.abs(Y(c.o)-Y(c.c)))}" fill="${col}"/>`});
+const up=t.chg>=0,cc=up?'#2fe27a':'#ff5a3c',yc=Y(t.p),epLine=ep!=null?`<line x1="0" x2="${W}" y1="${Y(ep)}" y2="${Y(ep)}" stroke="${t.p>=ep?'#2fe27a':'#ff5a3c'}" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`:'';
+const ticks=Array.from({length:6},(_,i)=>{const v=hi-(hi-lo)*i/5,y=22+(H-44)*i/5;return `<line x1="${W}" x2="400" y1="${y}" y2="${y}" stroke="#242438" stroke-width=".7"/><text x="406" y="${y+4}" fill="#8b8da6" font-size="11">${fmtP(v)}</text>`}).join('');
 const lab=t.kind==='perp'?fmtP(t.p):'$'+abbr(t.mc);
-return `<svg viewBox="0 0 400 ${H}" preserveAspectRatio="none">${g}${el}<line x1="0" x2="400" y1="${yc}" y2="${yc}" stroke="${cc}" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/></svg>${ep!=null?`<span class="elab" style="top:calc(${Y(ep)/H*100}% - 22px)">⌃ Avg. entry</span>`:''}<span class="ptag ${up?'g':'r'}" style="top:${yc/H*100}%">${lab}</span>`}
+return `<svg viewBox="0 0 460 ${H}" preserveAspectRatio="none">${g}${epLine}<line x1="0" x2="${W}" y1="${yc}" y2="${yc}" stroke="${cc}" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>${ticks}</svg>${ep!=null?`<span class="elab" style="top:calc(${Y(ep)/H*100}% - 22px)">⌃ Avg. entry</span>`:''}<span class="ptag ${up?'g':'r'}" style="top:${yc/H*100}%;right:60px">${fmtP(t.p)}</span><span class="chart-price-tag ${up?'g':'r'}">${lab}</span>`}
 const tcText=t=>{const d=t.p-t.base;return `${d<0?'▼':'▲'} ${fmtP(Math.abs(d))} (${Math.abs(t.chg).toFixed(2)}%)`};
 const CMT=['Is this done','Rug??','rocket','next stage is 1M','good entry point','entry now','So many buys and sells','LFG','holding','sold the top'];
 function tokPosts(t){const r=rng(hash('p'+t.id));return Array.from({length:7},(_,i)=>{const n=TN[17+Math.floor(r()*(TN.length-18))];const neg=t.dead||r()<.4;const pc=neg?(t.dead?85+r()*14:r()*40):r()*90;const amt=Math.exp(rnd(Math.log(15),Math.log(150)));const mcAt=t.dead?t.mc*(40+r()*70):t.mc*(.6+r()*.7);return {n,type:'Closed',pnl:(neg?-1:1)*amt*pc/100,pc:neg?-pc:pc,txt:CMT[Math.floor(r()*CMT.length)],date:'Oct '+(20+Math.floor(r()*9)),mc:mcAt,likes:Math.floor(r()*3),older:Math.floor(r()*3)}})}
@@ -343,7 +349,7 @@ const tabBody=perp?aboutTab(t):UI.tTab==='holders'?holdersTab(t):UI.tTab==='feed
 return `<div class="page tokpg"><div class="thead"><button class="ibtn" data-act="tback">${I('back',22)}</button>${ico(t,44)}<div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:6px;font-size:19px;font-weight:700">${esc(t.sym)}${perp?`<span class="tag">${t.lev}x</span>`:'<span class="mut" style="font-size:14px">≡ 💊</span>'}${dead?'<span class="tp Sell">RUGGED</span>':''}</div><div class="mut" style="font-size:13px">${esc(t.name)} ${I('copy',12)}</div></div><button class="ibtn" data-act="tHist">${I('hist',21)}</button><button class="ibtn" data-act="wlist" data-id="${esc(id)}" style="${S.watch.includes(id)?'color:#f2c94c':''}">${I('star',21)}</button><button class="ibtn" data-act="tShare">${I('share',21)}</button></div>
 <div style="display:flex;justify-content:space-between;padding:6px 16px 0"><div><div style="font-size:30px;font-weight:700;letter-spacing:-.5px" data-p="${esc(id)}">${fmtP(t.p)}</div><div class="${t.chg>=0?'up':'dn'}" style="font-size:14px;margin-top:2px" data-tc="${esc(id)}">${tcText(t)}</div></div><div style="text-align:right;font-size:12px" class="mut"><b style="font-size:20px;color:#fff" ${perp?'':`data-mcb="${esc(id)}"`}>${perp?'$'+abbr(t.vol):'$'+abbr(t.mc)}</b><br>${perp?'24h volume':'Market cap'}</div></div>
 ${dead?'<div class="banner" style="margin-top:12px;color:#ffb4a6;background:#2a1613">'+I('info',16)+'<span><b style="color:#ff7a5c">Token rugged / dead.</b> Liquidity was removed, so the chart is frozen and buying is disabled.</span></div>':''}
-<div class="tchart" id="tchart">${chartHTML(t)}</div>
+<div class="chart-tools"><span>Scroll / drag chart</span><div><button data-act="chartZoomOut" aria-label="Zoom out">−</button><button data-act="chartZoomIn" aria-label="Zoom in">+</button><button data-act="chartReset" aria-label="Reset chart">Reset</button></div></div><div class="tchart" id="tchart">${chartHTML(t)}</div>
 <div class="tfrow">${TFS.map(x=>`<button class="${tf===x?'on':''}" ${dead&&x==='LIVE'?'disabled':''} data-act="tTf" data-v="${x}">${x}${x==='LIVE'&&!dead?'<i class="ld"></i>':''}</button>`).join('')}<span class="vr"></span><button data-act="tType" style="color:var(--up)">${I(UI.tType==='line'?'grid':'sort',19)}</button></div>
 ${card}
 <div style="padding:12px 16px 0"><button style="display:flex;gap:10px;align-items:center;color:var(--acc2);font-weight:700" data-act="thesisSheet"><span style="width:26px;height:26px;border-radius:50%;border:1px solid #2a2f6a;display:grid;place-items:center">${I('plus',14)}</span> Update thesis</button>${th}</div>
@@ -454,6 +460,7 @@ doLogin(){S.loggedIn=true;save();$('#login')?.remove();go('home')}};
 const curTok=()=>decodeURIComponent(location.hash.replace(/^#\/?/,'').split('/')[1]||'');
 Object.assign(ACT,{
 tback(){history.length>1?history.back():go('home')},
+chartZoomIn(){UI.chartZoom=Math.min(4,(UI.chartZoom||1)*1.25);render(true)},chartZoomOut(){UI.chartZoom=Math.max(1,(UI.chartZoom||1)/1.25);UI.chartPan=Math.min(UI.chartPan||0,Math.max(0,candles(DB[curTok()],UI.tf||'LIVE').length-Math.ceil(candles(DB[curTok()],UI.tf||'LIVE').length/UI.chartZoom)));render(true)},chartReset(){UI.chartZoom=1;UI.chartPan=0;render(true)},
 tTf(el){UI.tf=el.dataset.v;render(true)},tTab(el){UI.tTab=el.dataset.v;render(true)},tType(){UI.tType=UI.tType==='line'?'candle':'line';render(true)},tHold(){UI.tHold=!UI.tHold;render(true)},tThes(){UI.tThes=!UI.tThes;render(true)},txOpen(){UI.txOpen=!UI.txOpen;render(true)},abTf(el){UI.abTf=el.dataset.v;render(true)},
 wlist(el){const id=el.dataset.id;const i=S.watch.indexOf(id);if(i<0){S.watch.push(id);toast('Added to watchlist')}else S.watch.splice(i,1);save();render(true)},
 tShare(){const l=`${BRAND.toLowerCase()}.app/t/${curTok()}`;if(navigator.clipboard)navigator.clipboard.writeText(l).then(()=>toast('Link copied'),()=>toast(l));else toast(l)},
@@ -585,7 +592,14 @@ $('#main').innerHTML=fn(r);document.body.classList.toggle('tok',p==='token'||p==
 $$('[data-nav]').forEach(b=>{const k=b.dataset.nav;b.classList.toggle('on',k===p||(k==='profile'&&(p==='rewards'||p==='settings')))});
 if(keep)window.scrollTo(0,y);else window.scrollTo(0,0);
 bindPage(p,r);updateDom();rail()}
-function bindPage(p,r){const sq=$('#sq');if(sq){sq.addEventListener('input',()=>{UI.sq=sq.value;$('#sres').innerHTML=searchResults()});}
+function bindPage(p,r){const sq=$('#sq');
+if(p==='token'){const chart=$('#tchart');if(chart){
+let startX=0,startPan=0,moved=false;
+chart.addEventListener('pointerdown',e=>{startX=e.clientX;startPan=UI.chartPan||0;moved=false;chart.setPointerCapture?.(e.pointerId)});
+chart.addEventListener('pointerup',e=>{const dx=e.clientX-startX;if(Math.abs(dx)>8){const t=DB[curTok()],tf=UI.tf||(t?.dead?'ALL':'LIVE'),count=candles(t,tf).length,vis=Math.max(5,Math.ceil(count/(UI.chartZoom||1)));UI.chartPan=Math.max(0,Math.min(count-vis,startPan+Math.round(dx/chart.clientWidth*vis)));moved=true;render(true)}});
+chart.addEventListener('wheel',e=>{e.preventDefault();const old=UI.chartZoom||1;UI.chartZoom=Math.max(1,Math.min(4,old*(e.deltaY<0?1.15:.87)));const t=DB[curTok()],tf=UI.tf||(t?.dead?'ALL':'LIVE'),count=candles(t,tf).length;UI.chartPan=Math.min(UI.chartPan||0,Math.max(0,count-Math.ceil(count/UI.chartZoom)));render(true)},{passive:false});
+}});
+if(sq){sq.addEventListener('input',()=>{UI.sq=sq.value;$('#sres').innerHTML=searchResults()});}
 const pq=$('#pq');if(pq)pq.addEventListener('input',()=>{UI.pQ=pq.value;render(true);const n=$('#pq');n.focus();n.setSelectionRange(n.value.length,n.value.length)});
 if(p==='settings'&&r[0]==='profile'){const f=()=>{const u=S.user;const d=$('#e_username').value.replace(/^@/,'')!==u.username||$('#e_name').value!==u.name||$('#e_bio').value!==u.bio;$('#saveP').disabled=!d;$('#saveP').style.background=d?'var(--acc)':'#171724';$('#bc').textContent=$('#e_bio').value.length+' / 160'};['e_username','e_name','e_bio'].forEach(i=>$('#'+i).addEventListener('input',f));
 $('#fpick').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const rd=new FileReader();rd.onload=()=>{S.user[e.target.dataset.t]=rd.result;save();render(true);toast('Image updated')};rd.readAsDataURL(file)})}
