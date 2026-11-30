@@ -112,6 +112,33 @@ const KEY = 'apex-demo-v1';
     assert.strictEqual(result.invalidQuote, null);
     assert.ok(Number.isNaN(result.invalidLiquidation));
   });
+  await test('isolated trading engine executes and closes spot and perpetual positions', async () => {
+    const result = await ev(() => {
+      const { S, DB, engine } = __apex;
+      S.cash.tokens = 1000;
+      const tokenBefore = S.cash.tokens;
+      const buyError = engine.buyToken('BILLI', 100);
+      const spot = S.pos.find(p => p.open && p.kind === 'token' && p.id === 'BILLI');
+      const spotBought = !!spot && S.cash.tokens === tokenBefore - 100;
+      const sellError = engine.sellToken('BILLI', 1);
+      const spotClosed = !!spot && !spot.open;
+      S.cash.perps = 1000;
+      const perpBefore = S.cash.perps;
+      const openError = engine.openPerp('p:BTC', 'long', 5, 100);
+      const perp = S.pos.find(p => p.open && p.kind === 'perp' && p.id === 'p:BTC');
+      const perpOpened = !!perp && S.cash.perps < perpBefore;
+      const closeError = perp ? engine.closePos(perp.uid, 'Closed') : 'missing position';
+      return { buyError, spotBought, sellError, spotClosed, openError, perpOpened, closeError, perpClosed: !!perp && !perp.open };
+    });
+    assert.strictEqual(result.buyError, '');
+    assert.ok(result.spotBought, 'spot buy did not update balance and position');
+    assert.strictEqual(result.sellError, '');
+    assert.ok(result.spotClosed, 'spot sell did not close the position');
+    assert.strictEqual(result.openError, '');
+    assert.ok(result.perpOpened, 'perpetual open did not reserve margin');
+    assert.strictEqual(result.closeError, '');
+    assert.ok(result.perpClosed, 'perpetual close did not close the position');
+  });
   await test('core trading engine rejects invalid commands without mutating account state', async () => {
     const result = await ev(() => {
       const before = { tokens: __apex.S.cash.tokens, perps: __apex.S.cash.perps, positions: __apex.S.pos.length, activity: __apex.S.act.length };
