@@ -40,6 +40,32 @@ const KEY = 'apex-demo-v1';
     catch (e) { failed++; console.log('FAIL', name, '-', e.message.split('\n')[0]); }
   };
 
+  await test('unified chart history and preferences survive reload', async () => {
+    await go('token/BILLI');
+    await page.click('[data-act="tTf"][data-v="1D"]');
+    await page.click('[data-act="tType"]');
+    const before = await ev(() => {
+      const x = __apex.DB.BILLI, h = x.ph, target = Math.max(Date.now() - 86400000, x.createdAt);
+      return { tf: __apex.UI.tf, type: __apex.UI.tType, createdAt: x.createdAt,
+        first: h[0], base: x.base, expected: __apex.chart.histPriceAt(x, target),
+        chg: x.chg, price: x.p, lastClose: __apex.chart.candles(x, '1D').at(-1).c,
+        points: h.length };
+    });
+    assert.ok(before.createdAt > Date.now() - 20 * 60000, 'young token age not respected');
+    near(before.base, before.expected, 1e-10);
+    near(before.lastClose, before.price, 1e-10);
+    await page.reload(); await wait(300);
+    const after = await ev(() => {
+      const x = __apex.DB.BILLI;
+      return { tf: __apex.UI.tf, type: __apex.UI.tType, createdAt: x.createdAt,
+        first: x.ph[0], lastClose: __apex.chart.candles(x, '1D').at(-1).c, price: x.p };
+    });
+    assert.strictEqual(after.tf, before.tf, 'timeframe not restored');
+    assert.strictEqual(after.type, before.type, 'chart type not restored');
+    assert.strictEqual(after.createdAt, before.createdAt, 'token age not restored');
+    assert.deepStrictEqual(after.first, before.first, 'history changed after reload');
+    near(after.lastClose, after.price, 1e-10);
+  });
   await test('every page and market renders', async () => {
     const ids = await ev(() => Object.keys(__apex.DB));
     for (const h of ['home', 'search', 'feed', 'leaderboard', 'profile', 'rewards', 'settings', 'settings/profile', 'settings/help', ...ids.map(i => 'token/' + encodeURIComponent(i))]) await ev(h => __apex.go(h), h);
