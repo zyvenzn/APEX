@@ -68,6 +68,41 @@ const KEY = 'apex-demo-v1';
     const compacted = await ev(() => { const now = Date.now(), x = { ph: Array.from({ length: 2017 }, (_, i) => [now - 7 * 86400000 + i * 300000, 1 + i / 1000]) }; __apex.chart.compactHist(x, now); return x.ph.length; });
     assert.ok(compacted <= 450, 'seven-day history was not compacted: ' + compacted);
   });
+  await test('ALL follows market age; old markets are capped at one year', async () => {
+    const DAY = 86400000;
+    const r = await ev(() => {
+      const now = Date.now(), out = {};
+      for (const id of ['BTC', 'p:BTC', 'BILLI']) {
+        const x = __apex.DB[id], cs = __apex.chart.candles(x, 'ALL');
+        out[id] = { age: now - x.createdAt, span: now - x.ph[0][0], points: x.ph.length, close: cs.at(-1).c, price: x.p, n: cs.length };
+      }
+      const y = { ph: Array.from({ length: 8760 }, (_, i) => [now - 365 * 86400000 + i * 3600000, 1 + i / 10000]) };
+      __apex.chart.compactHist(y, now);
+      out.yearPoints = y.ph.length;
+      return out;
+    });
+    for (const id of ['BTC', 'p:BTC']) {
+      assert.ok(r[id].age >= 364 * DAY && r[id].age <= 366 * DAY, id + ' should be a one-year-old market');
+      assert.ok(r[id].span >= 364 * DAY, id + ' history should cover the year');
+      assert.ok(r[id].points <= 900, id + ' history too large: ' + r[id].points);
+      near(r[id].close, r[id].price, 1e-9);
+    }
+    assert.ok(r.BILLI.age < 20 * 60000 && r.BILLI.span < 20 * 60000, 'young token ALL must stay as short as its life');
+    assert.ok(r.yearPoints <= 900, 'one-year history was not compacted: ' + r.yearPoints);
+  });
+  await test('old market with a stale 7-day cache is restored to a full year', async () => {
+    await ev(() => {
+      const now = Date.now(), ph = Array.from({ length: 200 }, (_, i) => [now - 7 * 86400000 + i * 3000000, 57000 + i]);
+      const c = JSON.parse(localStorage.getItem('apex-demo-mkt-v1') || '{}');
+      c.BTC = { p: 57600, base: 57400, createdAt: now - 7 * 86400000, ph };
+      localStorage.setItem('apex-demo-mkt-v1', JSON.stringify(c));
+    });
+    await page.reload(); await wait(300);
+    const r = await ev(() => { const x = __apex.DB.BTC, now = Date.now(); return { age: now - x.createdAt, span: now - x.ph[0][0], flat: x.ph.slice(0, 5).map(p => p[1]) }; });
+    assert.ok(r.age >= 364 * 86400000, 'BTC age stuck at cached value');
+    assert.ok(r.span >= 364 * 86400000, 'BTC history was not backfilled to a year');
+    assert.ok(new Set(r.flat).size > 1, 'backfilled history is a flat line');
+  });
   await test('every page and market renders', async () => {
     const ids = await ev(() => Object.keys(__apex.DB));
     for (const h of ['home', 'search', 'feed', 'leaderboard', 'profile', 'rewards', 'settings', 'settings/profile', 'settings/help', ...ids.map(i => 'token/' + encodeURIComponent(i))]) await ev(h => __apex.go(h), h);
