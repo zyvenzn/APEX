@@ -98,3 +98,27 @@ Reconstruct the observable FomoApp product experience in APEX: page structure, n
 2. Compare actual mobile screenshots against the supplied references and correct spacing, density, iconography, and page-specific layouts.
 3. Implement missing reference-backed pages and interactions.
 4. Add screenshot/regression coverage for all major routes.
+
+### Pass 03 — Markets, token detail, chart and trading
+
+Reference screens inspected directly from the supplied archives:
+
+- `Fomo Screenshot 1`: market list screen (image 3), token detail/candlestick screen (images 14 and 18), holders (17 and 19), feed (20), and About/transaction stats (25–26).
+- The market screen shows the Watchlist / Tokens / Perps switch, horizontally scrolling market categories, a compact promo/info strip, token icon + symbol + market cap, and right-aligned price + 24h change.
+- The token detail screen shows token identity, price/change, market cap and volume, a large candlestick chart, timeframe selector, chart-type control, Holders / Feed / About tabs, and a persistent bottom trade action.
+- Holder rows include trader identity, position value, average entry and percentage performance. Feed rows distinguish Buy and Sell with amount and execution price. About includes description and buy/sell transaction counts, volume and buyer/seller counts.
+
+Implemented in APEX:
+
+- Added working market sorting options: default, top gainers, top losers, highest volume, and largest market cap.
+- Increased chart canvas height and added a dotted price grid with right-side price labels.
+- Matched chart timeframe choices to 1H, 1D, 7D, 1M and ALL.
+- Added separate market-cap / 24h-volume metrics to token detail; perps show max leverage and 24h volume.
+- Styled the trading sheet, amount controls, quick amount buttons, stats, and CTA to better match the compact dark mobile reference.
+- Replaced the generic token warning strip with an explicit APEX simulation-fee note; rugged tokens retain a non-tradable warning.
+- Preserved APEX trade execution and fee rules; no real-wallet actions were introduced.
+
+Verification:
+- `src/app.js` contains one `pgHome` and one `tradeHTML` definition after the patch.
+- Generated `index.html` must be synchronized with source CSS and JS before delivery.
+- Static structural checks only; browser rendering and Playwright E2E remain unverified in this session.
