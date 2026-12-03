@@ -123,3 +123,12 @@ Verification:
 - `index.html` was regenerated from the current `src/style.css` and `src/app.js`; both source blocks match exactly.
 - Static checks passed: CSS braces balanced, script tags balanced, market sort handler present, and chart timeframe controls present.
 - Browser rendering, `node build.js`, and Playwright E2E remain unverified because this session has GitHub file access but no repository runtime.
+
+
+### Pass 04 — Holder and Feed details
+
+- Holder rows now include simulated average entry, supply share, position value, PnL percentage, and Follow controls; values are estimates, not on-chain holder data.
+- Feed trade cards now distinguish Buy/Sell and include average entry market cap and estimated execution price alongside simulated PnL.
+- Added compact styling foundations for the dedicated Perps surface. Perps view and trading-panel interaction refinement remain in progress.
+
+Verification: source edits only; build, browser rendering, and E2E are not yet run.
