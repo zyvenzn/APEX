@@ -148,3 +148,10 @@ Trading interaction refinements:
 - Direct Long/Short buttons on Perps open the existing trade sheet with the selected side prefilled; execution still validates through `openPerp`.
 
 Verification: source edits only. Build, browser rendering, and E2E remain unverified.
+
+
+### Perps correction — screenshot comparison
+
+The initial Perps implementation was a generic dashboard and did not match the supplied FomoApp screen. Replaced it with the reference structure: compact top bar with centered balance, the Watchlist / Tokens / Perps tabs, and a direct market list. Removed the summary cards, open-position block, and inline Long/Short buttons. Each market row now shows its token icon, symbol, leverage badge, 24h volume, price, and percentage change. Selecting a row opens the existing token/perpetual detail flow; trade direction is selected in the trade sheet, not from the market list.
+
+Verification: static source and generated HTML synchronization only. Browser screenshot comparison and build/E2E remain to be run.
