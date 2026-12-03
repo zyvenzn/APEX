@@ -76,7 +76,7 @@ let saveT;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{const c=
 for(const k of ['tokens','perps'])if(!Number.isFinite(S.cash?.[k])){S.cash=S.cash||{};S.cash[k]=0}
 S.xfer=S.xfer.filter(x=>Number.isFinite(x.amt));
 const uid=()=>Math.random().toString(36).slice(2,9);
-const UI={hTab:'tokens',hChip:'crypto',sTab:'all',sq:'',fFol:false,fHidden:['Liquidated'],lbTab:'traders',lbR:'24h',pRange:'24h',pState:'open',pFilter:'all',pSort:'recent',pShowHidden:false,pQ:'',pSearch:false,rwR:'7d',rwH:'earn',recap:false,tr:null,openFaq:-1};
+const UI={hTab:'tokens',hChip:'crypto',hSort:'default',sTab:'all',sq:'',fFol:false,fHidden:['Liquidated'],lbTab:'traders',lbR:'24h',pRange:'24h',pState:'open',pFilter:'all',pSort:'recent',pShowHidden:false,pQ:'',pSearch:false,rwR:'7d',rwH:'earn',recap:false,tr:null,openFaq:-1};
 /* ---------- trading core ---------- */
 const val=p=>{const t=DB[p.id];if(p.kind==='token')return p.qty*t.p;const d=p.side==='long'?1:-1;return Math.max(0,p.margin*(1+p.lev*d*(t.p/p.entry-1)))};
 /* simulation parameters */
@@ -132,14 +132,14 @@ return `<div class="row" data-act="token" data-id="${esc(t.id)}">${ico(t,40)}<di
 const TOPT=[['YetzerHaraTrap',142639.02],['0xForgivable',69206.38],['Aurelius',59014.06],['Killer',48220.11],['kv4rl',41871.5]];
 function pgHome(){const tab=UI.hTab,chip=UI.hChip;
 let list='';
-if(tab==='tokens'){const ids=LISTS[chip];list=(chip==='crypto'?`<div class="banner">${I('bolt',16)}<span><b>Lowest fees</b> on blue chip tokens, anywhere.</span></div>`:chip==='comm'?`<div class="banner">${I('info',16)}<span><b style="color:#fff">Tokens with identified teams</b><br>Each of these tokens has a verified team wallet.</span></div>`:'')+ids.map(id=>tokRow(DB[id],chip==='grad'?'grad':chip==='bond'?'bond':'')).join('')}
+if(tab==='tokens'){const ids=[...LISTS[chip]].sort((a,b)=>{const A=DB[a],B=DB[b];if(UI.hSort==='gainers')return B.chg-A.chg;if(UI.hSort==='losers')return A.chg-B.chg;if(UI.hSort==='volume')return B.vol-A.vol;if(UI.hSort==='marketcap')return B.mc-A.mc;return 0});list=(chip==='crypto'?`<div class="banner">${I('bolt',16)}<span><b>Lowest fees</b> on blue chip tokens, anywhere.</span></div>`:chip==='comm'?`<div class="banner">${I('info',16)}<span><b style="color:#fff">Tokens with identified teams</b><br>Each of these tokens has a verified team wallet.</span></div>`:'')+ids.map(id=>tokRow(DB[id],chip==='grad'?'grad':chip==='bond'?'bond':'')).join('')}
 else if(tab==='perps')list=ALL.filter(t=>t.kind==='perp').map(t=>tokRow(t)).join('');
 else list=S.watch.length?S.watch.map(id=>tokRow(DB[id])).join(''):emptyBox('Your watchlist is empty.<br>Open any token and tap the star to add it.');
 return `<div class="page"><div class="topbar"><img class="lg" src="${IMG.LOGO}" alt="${BRAND}"><button class="ibtn" data-act="bell" aria-label="Notifications">${I('bell',22)}${S.notifs.some(n=>n.u)?`<span class="dot">${S.notifs.filter(n=>n.u).length}</span>`:''}</button></div>
 <div class="bal"><div><div class="big" data-total>${money(total())}</div><div class="d24" data-d24></div></div><button class="btn pri" data-act="deposit">${t_('deposit')}</button></div>
 <div class="sec">${I('pin',15)} Weekly Top Trades</div><div class="hs">${TOPT.map(([n,v])=>`<div class="wcard" data-act="trader" data-h="${esc(n)}"><div class="n">${tAv(n,18)}${esc(n)}</div><div class="p">${ico(pick(['SOL','NVDA','STONK']),20)}+$${nf(v)}</div></div>`).join('')}</div>
 <div class="tabs"><button class="${tab==='watch'?'on':''}" data-act="hTab" data-v="watch">★ Watchlist</button><button class="${tab==='tokens'?'on':''}" data-act="hTab" data-v="tokens">Tokens</button><button class="${tab==='perps'?'on':''}" data-act="hTab" data-v="perps">Perps<span class="tag">New</span></button></div>
-${tab==='tokens'?`<div class="chips"><span class="chip ic">${I('filt',16)}</span>${CHIPS.map(([k,l])=>`<button class="chip ${chip===k?'on':''}" data-act="hChip" data-v="${k}">${l}</button>`).join('')}</div>`:'<div style="height:8px"></div>'}
+${tab==='tokens'?`<div class="chips"><button class="chip ic" data-act="hFilter" aria-label="Sort markets">${I('filt',16)}</button>${CHIPS.map(([k,l])=>`<button class="chip ${chip===k?'on':''}" data-act="hChip" data-v="${k}">${l}</button>`).join('')}</div>`:'<div style="height:8px"></div>'}
 <div class="list">${list}</div></div>`}
 P.clock='<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';P.bolt='<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>';
 /* search */
@@ -275,13 +275,14 @@ function chartHTML(t){let tf=UI.tf||(t.dead?'ALL':'LIVE');if(t.dead&&tf==='LIVE'
 if(!t.dead){const l=cs[cs.length-1];l.c=t.p;l.h=Math.max(l.h,t.p);l.l=Math.min(l.l,t.p)}
 const pos=S.pos.find(p=>p.open&&p.id===t.id);const ep=pos?entryPx(pos,t):null;
 let lo=Math.min(...cs.map(c=>c.l),ep??Infinity,t.p),hi=Math.max(...cs.map(c=>c.h),ep??-Infinity,t.p);if(hi===lo){hi*=1.01;lo*=.99}
-const H=300,pd=22,Y=v=>pd+(1-(v-lo)/(hi-lo))*(H-pd*2),n=cs.length,sl=400/n,bw=sl*.55;let g='';
+const H=360,pd=22,W=350,Y=v=>pd+(1-(v-lo)/(hi-lo))*(H-pd*2),n=cs.length,sl=W/n,bw=sl*.56;let g='';
 if(UI.tType==='line'){g=`<polyline fill="none" stroke="${cs[n-1].c>=cs[0].o?'#2fe27a':'#ff5a3c'}" stroke-width="2" vector-effect="non-scaling-stroke" points="${cs.map((c,i)=>(i*sl+sl/2).toFixed(1)+','+Y(c.c).toFixed(1)).join(' ')}"/>`}
 else cs.forEach((c,i)=>{const x=i*sl+sl/2,col=c.c>=c.o?'#2fe27a':'#ff5a3c';if(c.h===c.l)g+=`<line x1="${x-sl/2}" x2="${x+sl/2}" y1="${Y(c.c)}" y2="${Y(c.c)}" stroke="${t.dead?'#2fe27a':col}" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;else g+=`<line x1="${x}" x2="${x}" y1="${Y(c.h)}" y2="${Y(c.l)}" stroke="${col}" stroke-width="1.2" vector-effect="non-scaling-stroke"/><rect x="${x-bw/2}" y="${Math.min(Y(c.o),Y(c.c))}" width="${bw}" height="${Math.max(1.5,Math.abs(Y(c.o)-Y(c.c)))}" fill="${col}"/>`});
+const grid=[0,1,2,3,4].map(i=>{const v=hi-(hi-lo)*i/4,y=pd+(H-pd*2)*i/4;return `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#242433" stroke-width=".7" stroke-dasharray="2 5"/><text x="${W+8}" y="${y+4}" fill="#77798a" font-size="11">${fmtP(v)}</text>`}).join('');
 const up=t.chg>=0,cc=up?'#2fe27a':'#ff5a3c',yc=Y(t.p);
 const el=ep!=null?`<line x1="0" x2="400" y1="${Y(ep)}" y2="${Y(ep)}" stroke="${t.p>=ep?'#2fe27a':'#ff5a3c'}" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`:'';
 const lab=t.kind==='perp'?fmtP(t.p):'$'+abbr(t.mc);
-return `<svg viewBox="0 0 400 ${H}" preserveAspectRatio="none">${g}${el}<line x1="0" x2="400" y1="${yc}" y2="${yc}" stroke="${cc}" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/></svg>${ep!=null?`<span class="elab" style="top:calc(${Y(ep)/H*100}% - 22px)">⌃ Avg. entry</span>`:''}<span class="ptag ${up?'g':'r'}" style="top:${yc/H*100}%">${lab}</span>`}
+return `<svg viewBox="0 0 400 ${H}" preserveAspectRatio="none">${grid}${g}${el}<line x1="0" x2="${W}" y1="${yc}" y2="${yc}" stroke="${cc}" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/></svg>${ep!=null?`<span class="elab" style="top:calc(${Y(ep)/H*100}% - 22px)">⌃ Avg. entry</span>`:''}<span class="ptag ${up?'g':'r'}" style="top:${yc/H*100}%">${lab}</span>`}
 const tcText=t=>{const d=t.p-t.base;return `${d<0?'▼':'▲'} ${fmtP(Math.abs(d))} (${Math.abs(t.chg).toFixed(2)}%)`};
 const CMT=['Is this done','Rug??','rocket','next stage is 1M','good entry point','entry now','So many buys and sells','LFG','holding','sold the top'];
 function tokPosts(t){const r=rng(hash('p'+t.id));return Array.from({length:7},(_,i)=>{const n=TN[17+Math.floor(r()*(TN.length-18))];const neg=t.dead||r()<.4;const pc=neg?(t.dead?85+r()*14:r()*40):r()*90;const amt=Math.exp(rnd(Math.log(15),Math.log(150)));const mcAt=t.dead?t.mc*(40+r()*70):t.mc*(.6+r()*.7);return {n,type:'Closed',pnl:(neg?-1:1)*amt*pc/100,pc:neg?-pc:pc,txt:CMT[Math.floor(r()*CMT.length)],date:'Oct '+(20+Math.floor(r()*9)),mc:mcAt,likes:Math.floor(r()*3),older:Math.floor(r()*3)}})}
@@ -397,6 +398,8 @@ clrRec(){S.recents=[];save();$('#sres').innerHTML=searchResults()},
 sTab(el){UI.sTab=el.dataset.v;render(true)},
 async paste(){try{const t=await navigator.clipboard.readText();$('#sq').value=t;UI.sq=t;$('#sres').innerHTML=searchResults()}catch(e){toast('Clipboard unavailable. Type to search.',1)}},
 hTab(el){UI.hTab=el.dataset.v;render(true)},hChip(el){UI.hChip=el.dataset.v;render(true)},
+hFilter(){const opts=[['default','Default order'],['gainers','Top gainers'],['losers','Top losers'],['volume','Highest volume'],['marketcap','Largest market cap']];sheet(`<h3>Market sorting</h3><div class="sd">Sort the current market list</div>${opts.map(([v,l])=>`<button class="opr" data-act="hSort" data-v="${v}"><span class="g"><div class="t">${l}</div></span>${UI.hSort===v?I('check',20):''}</button>`).join('')}`)},
+hSort(el){UI.hSort=el.dataset.v;closeSheet();render(true)},
 trader(el){traderSheet(el.dataset.h)},
 follow(el,e){e.stopPropagation();const h=el.dataset.h;const i=S.follows.indexOf(h);if(i<0){S.follows.push(h);toast('Following '+h)}else{S.follows.splice(i,1)}save();$$(`[data-act="follow"][data-h="${CSS.escape(h)}"]`).forEach(b=>{const on=S.follows.includes(h);b.classList.toggle('on',on);b.textContent=on?(b.textContent==='Unfollow'?'Unfollow':'Following'):'Follow'});$$(`[data-fc="${CSS.escape(h)}"]`).forEach(c=>{c.textContent=nf(folN(h),0)});if(/profile|settings/.test(location.hash))render(true)},
 fFol(){UI.fFol=!UI.fFol;render(true)},fUnhide(){UI.fHidden=[];render(true)},recap(){UI.recap=!UI.recap;render(true)},like(){UI.liked=!UI.liked;$('#lk').textContent=35+(UI.liked?1:0)},
