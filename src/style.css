@@ -436,3 +436,14 @@ main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .perp-actions{display:flex;flex-direction:column;gap:4px}
 .perp-actions button{font-size:10px;font-weight:800;padding:5px 9px;border-radius:6px;background:#1b2b23;color:var(--up)}
 .perp-actions button+button{background:#321d1d;color:var(--dn)}
+
+/* Trading panel interaction hierarchy */
+.trade-sheet-head{padding-bottom:4px}
+.trade-sheet .q{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.trade-sheet .q button{min-height:38px;border:1px solid var(--line);background:var(--card);border-radius:9px;font-size:12px;font-weight:750}
+.trade-sheet .q button:active{background:var(--card2);transform:scale(.98)}
+.trade-sheet .nfo{gap:12px;align-items:center}
+.trade-sheet .nfo span:first-child{min-width:0}
+.trade-sheet .nfo span:last-child,.trade-sheet .nfo b{white-space:nowrap;text-align:right}
+.trade-sheet input#tamt{min-width:0;font-size:20px;font-weight:750}
+.trade-sheet .cta[disabled]{opacity:.35;cursor:not-allowed}
