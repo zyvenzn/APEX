@@ -141,4 +141,10 @@ Verification: source edits only; build, browser rendering, and E2E are not yet r
 - Open positions show side, leverage, margin, entry price, current value, and unrealized return.
 - Markets are sorted by listed 24h volume and expose direct Long/Short entry actions. They still use the existing APEX simulated execution and risk engine.
 
+Trading interaction refinements:
+
+- Buy presets now cover smaller and larger amounts plus Max; sell presets include 10%, 25%, 50%, 75%, and 100%.
+- Buy estimates expose the APEX slippage setting beside the existing receive/fee/impact estimate. Sell estimates now include fee and remaining-position value.
+- Direct Long/Short buttons on Perps open the existing trade sheet with the selected side prefilled; execution still validates through `openPerp`.
+
 Verification: source edits only. Build, browser rendering, and E2E remain unverified.
