@@ -1,0 +1,76 @@
+# FomoApp Reference & APEX Replication Blueprint
+
+Status: in progress  
+Target branch: `feat/fomoapp-replica`  
+Reference set: four user-provided FomoApp screenshot archives (mobile web UI)  
+Priority: visual fidelity first; complete feature coverage follows.
+
+## Goal
+
+Reconstruct the observable FomoApp product experience in APEX: page structure, navigation, visual hierarchy, responsive behavior, and user-facing interactions. APEX remains an independent simulator with its own data model, execution rules, and implementation. Do not copy FomoApp source code, proprietary assets, or brand identity.
+
+## Screenshot-derived visual direction
+
+- Mobile-first dark interface with near-black/navy page background.
+- Dense, compact market rows with token icon, symbol/name, price, and percentage change.
+- Thin separators and restrained card surfaces; avoid oversized generic dashboard cards.
+- Bright blue/indigo primary actions and selected states.
+- Green positive values and red/orange negative values.
+- Persistent rounded bottom navigation on mobile.
+- Centered, constrained content column on wider screens, with supporting side rail where appropriate.
+- Compact typography, tabular numeric alignment, small labels, and clear hierarchy.
+- Token detail screens emphasize chart and trading controls; profile, settings, and wallet screens use compact list rows.
+
+## Page and feature inventory
+
+| Area | Screens / visible elements | APEX work |
+|---|---|---|
+| Home / Wallet overview | Account balance, deposit CTA, watchlist/market tabs, empty states | Match balance hierarchy, compact market overview, wallet entry points |
+| Markets | Token lists, categories/tabs, trending and discovery lists | Match dense list rows, filters, price/change alignment |
+| Token detail | Token identity, price, chart, timeframe controls, market stats, trade CTA | Match chart-first detail layout and token information hierarchy |
+| Trading | Buy/sell, amount keypad, percentage shortcuts, slippage/quick trade controls | Match compact trade panel and mobile action placement |
+| Perpetuals | Perp market list, positions, long/short actions, position details | Match separate perp discovery and position flows |
+| Activity | Bought/sold history, transaction values, timestamps | Match chronological activity list and color semantics |
+| Portfolio / Positions | Position tabs, token holdings, PnL, balances | Match compact holdings rows and portfolio summary |
+| Leaderboard | Traders, top holdings, top trades, ranked profiles | Match leaderboard tabs, ranking rows, trader cards |
+| Profile | Trader profile, stats, positions/activity, rewards | Match profile header and segmented content |
+| Edit profile | Name, bio, avatar/address fields, save action | Match form density and field treatment |
+| Wallet / Deposit | Deposit, choose network, address and QR-related states | Reproduce visible flows with simulator-safe local data |
+| Withdraw | Asset/network selection, amount, destination, confirmation | Build safe simulated flow; never send real funds |
+| Settings | Profile/account, appearance, language, notifications, network/deposit options | Match grouped settings rows and selection screens |
+| Help & Support | FAQ, deposit/withdraw support, troubleshooting | Match support navigation and article layout |
+| Community / Social | Community discovery, trader activity and related tabs | Reproduce observable screens where present in the references |
+| Invite members | Invite code/link and member list/empty state | Match invite flow with local simulation |
+
+## Visual implementation order
+
+1. **Design foundation:** colors, typography, spacing, borders, radii, icon sizing, responsive shell, bottom navigation.
+2. **Core market surfaces:** home, markets, token detail, chart, trade panel.
+3. **Account surfaces:** portfolio, activity, leaderboard, trader profile, edit profile.
+4. **Wallet and settings:** deposit/withdraw simulation, network selection, settings, support, invite.
+5. **Consistency pass:** transitions, active/empty/loading states, touch targets, overflow, safe-area behavior.
+
+## Functional boundaries
+
+- APEX trade execution, balances, holdings, fees, PnL, and simulated market state remain owned by APEX.
+- Wallet and deposit/withdraw screens are UI simulations unless a separate real-wallet integration is explicitly designed later.
+- Never imply that demo balances or transactions are real.
+- Reuse existing working APEX behavior where possible; do not replace deterministic market/ledger logic merely to match appearance.
+- Screenshot evidence supports visible UI and flow structure only. Hidden server behavior and exact business rules must not be inferred from screenshots.
+
+## Current repository baseline
+
+- Static, mobile-responsive app with `index.html`, `src/style.css`, and `src/app.js`.
+- `build.js` inlines CSS and JavaScript into `index.html`.
+- Existing UI already contains simulated token/perp markets, charts, trading, portfolio, leaderboard, and profile/settings surfaces.
+- Existing E2E test entry point: `node tests/e2e.js`.
+
+## Acceptance criteria
+
+- Mobile screens are the primary visual target.
+- Every reference-backed area is represented by a corresponding APEX page or explicit documented omission.
+- Navigation and controls work; no decorative dead-end controls.
+- All money/trading behavior remains simulated and consistent with APEX rules.
+- `node build.js` completes successfully.
+- `node tests/e2e.js` passes, with additional regression checks for newly implemented flows.
+- Generated `index.html` remains synchronized with source CSS and JS.
