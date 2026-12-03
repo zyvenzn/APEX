@@ -119,6 +119,7 @@ Implemented in APEX:
 - Preserved APEX trade execution and fee rules; no real-wallet actions were introduced.
 
 Verification:
-- `src/app.js` contains one `pgHome` and one `tradeHTML` definition after the patch.
-- Generated `index.html` must be synchronized with source CSS and JS before delivery.
-- Static structural checks only; browser rendering and Playwright E2E remain unverified in this session.
+- `src/app.js` contains one `pgHome`, one `pgToken`, and one `tradeHTML` definition.
+- `index.html` was regenerated from the current `src/style.css` and `src/app.js`; both source blocks match exactly.
+- Static checks passed: CSS braces balanced, script tags balanced, market sort handler present, and chart timeframe controls present.
+- Browser rendering, `node build.js`, and Playwright E2E remain unverified because this session has GitHub file access but no repository runtime.
