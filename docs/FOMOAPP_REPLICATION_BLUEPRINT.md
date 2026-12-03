@@ -74,3 +74,27 @@ Reconstruct the observable FomoApp product experience in APEX: page structure, n
 - `node build.js` completes successfully.
 - `node tests/e2e.js` passes, with additional regression checks for newly implemented flows.
 - Generated `index.html` remains synchronized with source CSS and JS.
+
+## Implementation log
+
+### Pass 02 — visual foundation (committed)
+
+- Updated the design tokens toward the screenshot palette: near-black surfaces, indigo actions, muted labels, green gains, and red losses.
+- Tightened desktop shell proportions and navigation density.
+- Refined market rows, tabs, chips, form controls, sheets, and button treatment.
+- Reworked the mobile navigation into a full-width bottom bar with safe-area padding instead of a floating capsule.
+- Kept the same stylesheet in `src/style.css` and the generated `index.html` style block.
+
+### Verification status
+
+- Static source check: stylesheet in `index.html` matches `src/style.css`.
+- Static source check: CSS braces and HTML script tags are balanced.
+- Browser build and Playwright E2E have **not** been run in this environment. Do not treat this visual pass as browser-verified.
+- No claim is made that every FomoApp screen or hidden behavior has been reproduced yet.
+
+### Remaining work
+
+1. Run `node build.js` and `node tests/e2e.js` in the repository runtime.
+2. Compare actual mobile screenshots against the supplied references and correct spacing, density, iconography, and page-specific layouts.
+3. Implement missing reference-backed pages and interactions.
+4. Add screenshot/regression coverage for all major routes.
