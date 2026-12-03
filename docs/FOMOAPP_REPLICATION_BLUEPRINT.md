@@ -132,3 +132,13 @@ Verification:
 - Added compact styling foundations for the dedicated Perps surface. Perps view and trading-panel interaction refinement remain in progress.
 
 Verification: source edits only; build, browser rendering, and E2E are not yet run.
+
+
+### Pass 05 — Dedicated Perps discovery
+
+- Perps tab now separates the perpetual market list from spot-token discovery.
+- Added Perps cash, open-position count, and aggregate listed-market volume summary.
+- Open positions show side, leverage, margin, entry price, current value, and unrealized return.
+- Markets are sorted by listed 24h volume and expose direct Long/Short entry actions. They still use the existing APEX simulated execution and risk engine.
+
+Verification: source edits only. Build, browser rendering, and E2E remain unverified.
