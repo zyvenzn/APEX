@@ -406,3 +406,17 @@ main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
  .token-metrics b{font-size:18px}
  .trade-sheet .stats{gap:5px;padding:8px}
 }
+
+/* Pass 04 refinements */
+.holder-row{gap:8px}.holder-row .mid{min-width:0;flex:1}.holder-row .sub{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.holder-row .fl{font-size:10px;padding:6px 8px;max-width:78px}.holder-row .rt{min-width:68px}
+.token-feed .sub{font-size:10px;color:var(--mut);margin-top:4px}
+.perps-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:8px 12px 14px}
+.perps-overview>div{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px;min-width:0}
+.perps-overview span{display:block;color:var(--mut);font-size:10px}.perps-overview b{display:block;font-size:14px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.perps-section-title{padding:14px 16px 6px;font-size:14px;font-weight:800}
+.perp-position,.perp-market-row{display:flex;align-items:center;gap:9px;padding:11px 12px;border-bottom:1px solid var(--line)}
+.perp-position{margin:4px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.perp-position .mid,.perp-market-row .mid{flex:1;min-width:0}.perp-position .sub,.perp-market-row .sub{font-size:10px}
+.perp-position .rt,.perp-market-row .rt{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:11px}
+.perp-actions{display:flex;flex-direction:column;gap:4px}.perp-actions button{font-size:10px;font-weight:800;padding:5px 9px;border-radius:6px;background:#1b2b23;color:var(--up)}.perp-actions button+button{background:#321d1d;color:var(--dn)}
